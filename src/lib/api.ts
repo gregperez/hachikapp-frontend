@@ -55,10 +55,15 @@ export function errorMessage(error: unknown): string {
       "This tag is already linked": "Esta placa ya está vinculada",
       "The pet already has 5 active tags": "Tu mascota ya tiene 5 placas activas",
       "Tag not found": "No encontramos esta placa",
+      "The pet already has 200 vaccine records": "Esta mascota ya tiene 200 registros de vacunas.",
+      "The vaccine was updated by someone else": "La vacuna cambió mientras la editabas. Recárgala para ver la versión más reciente.",
+      "The file must be a PDF, JPEG or PNG": "El archivo debe ser PDF, JPEG o PNG.",
+      "The file is too large": "El archivo supera el tamaño máximo (5 MB).",
       "Location already shared": "Ya compartiste tu ubicación",
       "The requested resource was not found": "No encontramos lo que buscabas.",
     };
     if (translations[error.message]) return translations[error.message];
+    if (error.status === 413) return "El archivo supera el tamaño máximo (5 MB).";
     if (error.status === 429) return "Hiciste muchos intentos. Espera un momento e intenta de nuevo.";
   }
   return error instanceof Error ? error.message : "Ocurrió un error inesperado.";

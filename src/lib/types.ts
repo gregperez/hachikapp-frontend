@@ -278,8 +278,13 @@ export type ScanLocation = {
 
 export type NotificationPayload = {
   petName: string;
-  tagCode: string;
-  scannedAt: string;
+  tagCode?: string;
+  scannedAt?: string;
+  vaccineName?: string;
+  dueOn?: string;
+  appliedOn?: string;
+  place?: string;
+  vetName?: string;
   device?: "ios" | "android" | "desktop" | "other";
   location?: ScanLocation;
   message?: { body: string; finderName?: string; finderPhone?: string };
@@ -288,9 +293,10 @@ export type NotificationPayload = {
 
 export type AppNotification = {
   id: string;
-  kind: "tag_scanned" | "location_shared" | "finder_message" | "phone_revealed";
+  kind: "tag_scanned" | "location_shared" | "finder_message" | "phone_revealed" | "vaccine_due_soon" | "vaccine_due" | "vaccine_overdue";
   petId: string;
-  tagId: string;
+  tagId?: string;
+  vaccineId?: string;
   scanId?: string;
   payload: NotificationPayload;
   readAt?: string;
@@ -302,4 +308,37 @@ export type FinderMessageInput = {
   finderName?: string;
   finderPhone?: string;
   website?: string;
+};
+
+export type VaccinePeriodKind = "single" | "weeks" | "months" | "yearly";
+export type VaccineStatus = "superseded" | "single" | "overdue" | "due_soon" | "up_to_date";
+
+export type Vaccine = {
+  id: string;
+  petId: string;
+  name: string;
+  appliedOn: string;
+  periodKind: VaccinePeriodKind;
+  periodValue?: number;
+  nextDueOn?: string;
+  nextDueManual: boolean;
+  vetName?: string;
+  place?: string;
+  hasPhoto: boolean;
+  hasCertificate: boolean;
+  status: VaccineStatus;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type VaccineInput = {
+  name: string;
+  appliedOn: string;
+  periodKind: VaccinePeriodKind;
+  periodValue?: number;
+  nextDueOn?: string;
+  vetName?: string;
+  place?: string;
+  version?: number;
 };

@@ -3,7 +3,7 @@
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/components/notification-bell";
 import { LoadingState, Notice } from "@/components/ui";
 import { errorMessage } from "@/lib/api";
-import { listNotifications, markAllRead, markRead, mapsUrl, notificationText } from "@/lib/notifications";
+import { listNotifications, markAllRead, markRead, mapsUrl, notificationHref, notificationText } from "@/lib/notifications";
 import { formatChileDateTime } from "@/lib/tags";
 import type { AppNotification } from "@/lib/types";
 import { MapPin } from "lucide-react";
@@ -59,7 +59,7 @@ export function NotificationsList() {
       }
     }
     opening.current.delete(notification.id);
-    router.push(`/dashboard/pets/${notification.petId}`);
+    router.push(notificationHref(notification));
   }
 
   async function readAll() {

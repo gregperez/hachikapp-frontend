@@ -25,8 +25,21 @@ export async function markAllRead(): Promise<number> {
   return dataOf(envelope).updated;
 }
 
+const longDate = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+/** "2026-11-05" as "5 de noviembre de 2026". */
+function formatLongDate(day: string | undefined): string {
+  const parsed = day ? new Date(`${day}T00:00:00Z`) : null;
+  return parsed && !Number.isNaN(parsed.getTime()) ? longDate.format(parsed) : "—";
+}
+
+export function notificationHref(n: AppNotification): string {
+  const base = `/dashboard/pets/${n.petId}`;
+  return n.kind.startsWith("vaccine_") ? `${base}#vacunas` : base;
+}
+
 export function notificationText(n: AppNotification): { title: string; body: string } {
-  const { petName, scannedAt, device, message } = n.payload;
+  const { petName, scannedAt, device, message, vaccineName, dueOn } = n.payload;
   switch (n.kind) {
     case "tag_scanned":
       return {
@@ -42,6 +55,12 @@ export function notificationText(n: AppNotification): { title: string; body: str
     }
     case "location_shared":
       return { title: `${petName}: compartieron su ubicación`, body: "Toca para ver en el mapa" };
+    case "vaccine_due_soon":
+      return { title: `${petName}: en 7 días le toca la vacuna ${vaccineName}`, body: `Próxima dosis: ${formatLongDate(dueOn)}` };
+    case "vaccine_due":
+      return { title: `${petName}: hoy le toca la vacuna ${vaccineName}`, body: `Próxima dosis: ${formatLongDate(dueOn)}` };
+    case "vaccine_overdue":
+      return { title: `${petName}: la vacuna ${vaccineName} está pendiente`, body: `Próxima dosis: ${formatLongDate(dueOn)}` };
     case "phone_revealed":
       return { title: `${petName}: alguien vio tu número`, body: `Quien encontró a ${petName} pidió tu teléfono` };
   }

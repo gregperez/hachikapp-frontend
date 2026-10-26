@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clientIpFrom, forwardedContentType, proxyResponseHeaders, scanTokenHeader, isOwnSessionsPath, sessionRefreshHeader, shouldClearCookiesAfterRevoke } from "@/lib/session-proxy";
+import { clientIpFrom, forwardedContentType, proxyResponseHeaders, scanTokenHeader, uploadFilenameHeader, isOwnSessionsPath, sessionRefreshHeader, shouldClearCookiesAfterRevoke } from "@/lib/session-proxy";
 
 const backendUrl = (process.env.BACKEND_URL || "http://localhost:8080").replace(/\/$/, "");
 const ACCESS_COOKIE = "base_access";
@@ -54,7 +54,7 @@ async function backendFetch(
 async function makeResponse(source: Response) {
   const contentType = source.headers.get("content-type") || "application/json";
   const responseBody = source.status === 204 ? null : await source.arrayBuffer();
-  const headers = proxyResponseHeaders(contentType, source.headers.get("cache-control"));
+  const headers = proxyResponseHeaders(contentType, source.headers.get("cache-control"), source.headers.get("content-disposition"));
   return new NextResponse(responseBody, { status: source.status, headers });
 }
 
@@ -93,7 +93,10 @@ async function proxyRequest(
   const body = method === "GET" || method === "HEAD" ? undefined : await request.arrayBuffer();
   const accessToken = request.cookies.get(ACCESS_COOKIE)?.value;
   const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
-  const bodyHeaders = forwardedContentType(request.headers.get("content-type"));
+  const bodyHeaders = {
+    ...forwardedContentType(request.headers.get("content-type"), apiPath),
+    ...uploadFilenameHeader(method, apiPath, request.headers.get("x-filename")),
+  };
   const clientIp = clientIpFrom(request.headers);
   const networkHeaders: Record<string, string> = {
     ...(clientIp ? { "X-Forwarded-For": clientIp } : {}),

@@ -108,6 +108,18 @@ describe("NotificationsList", () => {
     window.removeEventListener("hachikapp:notifications-changed", changed);
   });
 
+  it("goes to the vaccines section for a vaccine notification", async () => {
+    const vaccine = item({
+      id: "n9", kind: "vaccine_due", vaccineId: "v1", tagId: undefined,
+      payload: { petName: "Luna", vaccineName: "Óctuple", dueOn: "2026-11-05", appliedOn: "2025-11-05" },
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(page([{ ...vaccine, readAt: "2026-10-02T10:00:00Z" }])));
+    render(<NotificationsList />);
+    expect(await screen.findByText("Próxima dosis: 5 de noviembre de 2026")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Luna: hoy le toca la vacuna Óctuple/ }));
+    await waitFor(() => expect(nav.pushed).toEqual([`/dashboard/pets/${PET}#vacunas`]));
+  });
+
   it("still navigates when marking as read fails", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(page([item({ id: "n1" })]))

@@ -39,21 +39,43 @@ export function scanTokenHeader(apiPath: string, token: string | null | undefine
 }
 
 /** Forwards non-JSON request bodies (e.g. image uploads) with their own content type. */
-export function forwardedContentType(contentType: string | null): Record<string, string> | undefined {
+export function forwardedContentType(contentType: string | null, apiPath?: string): Record<string, string> | undefined {
   const value = contentType?.trim();
   if (!value || value.toLowerCase().includes("json")) return undefined;
-  return /^image\/(jpeg|png)$/i.test(value) ? { "Content-Type": value } : undefined;
+  if (/^image\/(jpeg|png)$/i.test(value)) return { "Content-Type": value };
+  // Vaccine certificates may also be PDFs, and only on their own upload route.
+  const isCertificate = apiPath !== undefined && VACCINE_UPLOAD_PATH.test(apiPath) && apiPath.endsWith("/certificate");
+  return isCertificate && /^application\/pdf$/i.test(value) ? { "Content-Type": value } : undefined;
+}
+
+const VACCINE_UPLOAD_PATH = /^v1\/pets\/[^/]+\/vaccines\/[^/]+\/(photo|certificate)$/;
+
+/** The original file name (URI-encoded by the client) is forwarded only on vaccine photo/certificate uploads. */
+export function uploadFilenameHeader(method: string, apiPath: string, filename: string | null | undefined): Record<string, string> | undefined {
+  const value = filename?.trim();
+  if (!value || method !== "PUT" || !VACCINE_UPLOAD_PATH.test(apiPath)) return undefined;
+  return { "X-Filename": value };
 }
 
 /**
  * Headers the backend proxy sends back. JSON keeps only its content type.
  * Anything else (pet photos, the admin codes.csv) keeps the upstream
  * Cache-Control or gets "private, no-store"; images also get nosniff.
+ * A download keeps the upstream Content-Disposition (and gets nosniff).
  */
-export function proxyResponseHeaders(contentType: string, upstreamCacheControl: string | null): Record<string, string> {
+export function proxyResponseHeaders(
+  contentType: string,
+  upstreamCacheControl: string | null,
+  contentDisposition?: string | null,
+): Record<string, string> {
   const headers: Record<string, string> = { "Content-Type": contentType };
   if (contentType.toLowerCase().includes("json")) return headers;
   headers["Cache-Control"] = upstreamCacheControl || "private, no-store";
-  if (contentType.startsWith("image/")) headers["X-Content-Type-Options"] = "nosniff";
+  if (contentDisposition) {
+    headers["Content-Disposition"] = contentDisposition;
+    headers["X-Content-Type-Options"] = "nosniff";
+  } else if (contentType.startsWith("image/")) {
+    headers["X-Content-Type-Options"] = "nosniff";
+  }
   return headers;
 }

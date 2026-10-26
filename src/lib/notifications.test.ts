@@ -5,6 +5,7 @@ import {
   mapsUrl,
   markAllRead,
   markRead,
+  notificationHref,
   notificationText,
   unreadCount,
 } from "@/lib/notifications";
@@ -123,5 +124,27 @@ describe("notification client", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/backend/v1/notifications/read-all");
     expect(init.method).toBe("POST");
+  });
+});
+
+describe("vaccine notifications", () => {
+  const vaccinePayload = { petName: "Hachi", vaccineName: "Antirrábica", dueOn: "2026-11-05", appliedOn: "2025-11-05" };
+  const vaccineNotification = (kind: AppNotification["kind"]): AppNotification => ({
+    id: "n2", kind, petId: "pet-1", vaccineId: "v1", payload: vaccinePayload, createdAt: "2026-10-29T12:00:00Z",
+  });
+
+  it("uses the email subjects as titles and the long date as body", () => {
+    expect(notificationText(vaccineNotification("vaccine_due_soon"))).toEqual({
+      title: "Hachi: en 7 días le toca la vacuna Antirrábica",
+      body: "Próxima dosis: 5 de noviembre de 2026",
+    });
+    expect(notificationText(vaccineNotification("vaccine_due")).title).toBe("Hachi: hoy le toca la vacuna Antirrábica");
+    expect(notificationText(vaccineNotification("vaccine_overdue")).title).toBe("Hachi: la vacuna Antirrábica está pendiente");
+  });
+
+  it("links vaccine notifications to the vaccines section and the rest to the pet", () => {
+    expect(notificationHref(vaccineNotification("vaccine_due_soon"))).toBe("/dashboard/pets/pet-1#vacunas");
+    expect(notificationHref(vaccineNotification("vaccine_overdue"))).toBe("/dashboard/pets/pet-1#vacunas");
+    expect(notificationHref(notification("tag_scanned"))).toBe(`/dashboard/pets/${notification("tag_scanned").petId}`);
   });
 });

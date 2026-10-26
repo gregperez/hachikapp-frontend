@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { clientIpFrom, forwardedContentType, proxyResponseHeaders, scanTokenHeader, isOwnSessionsPath, sessionRefreshHeader, shouldClearCookiesAfterRevoke } from "@/lib/session-proxy";
+import { clientIpFrom, forwardedContentType, uploadFilenameHeader, proxyResponseHeaders, scanTokenHeader, isOwnSessionsPath, sessionRefreshHeader, shouldClearCookiesAfterRevoke } from "@/lib/session-proxy";
 
 describe("session proxy helpers", () => {
   it("matches own session collection and item paths", () => {
@@ -111,5 +111,47 @@ describe("proxyResponseHeaders", () => {
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     });
+  });
+});
+
+describe("uploadFilenameHeader", () => {
+  it("forwards X-Filename only for vaccine photo and certificate PUTs", () => {
+    expect(uploadFilenameHeader("PUT", "v1/pets/p1/vaccines/v1/photo", "a.png")).toEqual({ "X-Filename": "a.png" });
+    expect(uploadFilenameHeader("PUT", "v1/pets/p1/vaccines/v1/certificate", "cert%20ni%C3%B1o.pdf")).toEqual({ "X-Filename": "cert%20ni%C3%B1o.pdf" });
+  });
+
+  it("ignores other methods, paths and empty values", () => {
+    expect(uploadFilenameHeader("POST", "v1/pets/p1/vaccines/v1/photo", "a.png")).toBeUndefined();
+    expect(uploadFilenameHeader("GET", "v1/pets/p1/vaccines/v1/photo", "a.png")).toBeUndefined();
+    expect(uploadFilenameHeader("PUT", "v1/pets/p1/photo", "a.png")).toBeUndefined();
+    expect(uploadFilenameHeader("PUT", "v1/pets/p1/vaccines/v1", "a.png")).toBeUndefined();
+    expect(uploadFilenameHeader("PUT", "v1/pets/p1/vaccines/v1/photo/extra", "a.png")).toBeUndefined();
+    expect(uploadFilenameHeader("PUT", "v1/pets/p1/vaccines/v1/photo", null)).toBeUndefined();
+    expect(uploadFilenameHeader("PUT", "v1/pets/p1/vaccines/v1/photo", "  ")).toBeUndefined();
+  });
+});
+
+describe("forwardedContentType for certificates", () => {
+  it("accepts PDF only on the certificate upload path", () => {
+    expect(forwardedContentType("application/pdf", "v1/pets/p1/vaccines/v1/certificate")).toEqual({ "Content-Type": "application/pdf" });
+    expect(forwardedContentType("application/pdf", "v1/pets/p1/vaccines/v1/photo")).toBeUndefined();
+    expect(forwardedContentType("application/pdf")).toBeUndefined();
+    expect(forwardedContentType("image/png", "v1/pets/p1/vaccines/v1/certificate")).toEqual({ "Content-Type": "image/png" });
+  });
+});
+
+describe("proxyResponseHeaders with Content-Disposition", () => {
+  it("passes the upstream disposition through for non-JSON responses, with nosniff", () => {
+    expect(proxyResponseHeaders("application/pdf", "private, no-store", 'attachment; filename="c.pdf"')).toEqual({
+      "Content-Type": "application/pdf",
+      "Cache-Control": "private, no-store",
+      "Content-Disposition": 'attachment; filename="c.pdf"',
+      "X-Content-Type-Options": "nosniff",
+    });
+  });
+
+  it("never adds it to JSON responses or when absent", () => {
+    expect(proxyResponseHeaders("application/json", null, "attachment")).toEqual({ "Content-Type": "application/json" });
+    expect(proxyResponseHeaders("text/calendar", null, null)).toEqual({ "Content-Type": "text/calendar", "Cache-Control": "private, no-store" });
   });
 });
