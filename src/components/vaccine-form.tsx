@@ -218,7 +218,7 @@ export function VaccineForm({ petId, species, vaccine, onSaved, onCancel, prepar
 
     let uploadFailed = false;
     const uploads: Array<["photo" | "certificate", Blob & { name?: string }]> = [];
-    if (photo) uploads.push(["photo", Object.assign(photo, { name: "foto.jpg" })]);
+    if (photo) uploads.push(["photo", new File([photo], "foto.jpg", { type: photo.type || "image/jpeg" })]);
     if (certificate) uploads.push(["certificate", certificate]);
     for (const [kind, file] of uploads) {
       try {

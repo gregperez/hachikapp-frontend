@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vaccineCalendarUrl, vaccineFileUrl } from "@/lib/vaccines";
@@ -74,13 +74,13 @@ describe("PetVaccines", () => {
     stub();
     render(<PetVaccines petId={PET} species="dog" />);
     await screen.findByText("Antirrábica");
-    await userEvent.click(screen.getByRole("button", { name: "Eliminar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Eliminar Antirrábica" }));
     expect(screen.getByText("¿Eliminar este registro? No se puede deshacer.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(screen.queryByText("¿Eliminar este registro? No se puede deshacer.")).toBeNull();
     expect(calls.some((c) => c.method === "DELETE")).toBe(false);
 
-    await userEvent.click(screen.getByRole("button", { name: "Eliminar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Eliminar Antirrábica" }));
     const group = screen.getByText("¿Eliminar este registro? No se puede deshacer.").parentElement as HTMLElement;
     list = [];
     await userEvent.click(within(group).getByRole("button", { name: "Eliminar" }));
@@ -139,6 +139,64 @@ describe("PetVaccines", () => {
     await userEvent.click(screen.getByRole("button", { name: /Guardar/ }));
     const banner = await screen.findByRole("status");
     expect(banner).toHaveTextContent(VACCINE_UPLOAD_FAILED_MESSAGE);
+  });
+
+  it("colours an overdue dose with the danger tone", async () => {
+    list = [vac({ nextDueOn: "2020-01-01", status: "up_to_date" })];
+    stub();
+    render(<PetVaccines petId={PET} species="dog" />);
+    const badge = (await screen.findByText(/^Vencida hace/)).closest(".status-badge");
+    expect(badge).toHaveClass("danger");
+  });
+
+  it("scrolls to the section when the url hash is #vacunas", async () => {
+    const original = HTMLElement.prototype.scrollIntoView;
+    const scroll = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scroll;
+    const previous = window.location.hash;
+    window.location.hash = "#vacunas";
+    try {
+      stub();
+      render(<PetVaccines petId={PET} species="dog" />);
+      await screen.findByText(EMPTY);
+      await waitFor(() => expect(scroll).toHaveBeenCalled());
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+      window.location.hash = previous;
+    }
+  });
+
+  it("reloads the list when deleting a dose that no longer exists", async () => {
+    list = [vac()];
+    stub((c) => (c.method === "DELETE" ? new Response(JSON.stringify({ detail: "Not found", status: 404 }), { status: 404, headers: { "Content-Type": "application/problem+json" } }) : undefined));
+    render(<PetVaccines petId={PET} species="dog" />);
+    await screen.findByText("Antirrábica");
+    await userEvent.click(screen.getByRole("button", { name: "Eliminar Antirrábica" }));
+    list = [];
+    const group = screen.getByRole("group", { name: /Confirmar eliminación/ });
+    await userEvent.click(within(group).getByRole("button", { name: "Eliminar" }));
+    expect(await screen.findByText(EMPTY)).toBeInTheDocument();
+  });
+
+  it("shows a delete error inside the confirmation", async () => {
+    list = [vac()];
+    stub((c) => (c.method === "DELETE" ? new Response(JSON.stringify({ detail: "boom", status: 500 }), { status: 500, headers: { "Content-Type": "application/problem+json" } }) : undefined));
+    render(<PetVaccines petId={PET} species="dog" />);
+    await screen.findByText("Antirrábica");
+    await userEvent.click(screen.getByRole("button", { name: "Eliminar Antirrábica" }));
+    const group = screen.getByRole("group", { name: /Confirmar eliminación/ });
+    await userEvent.click(within(group).getByRole("button", { name: "Eliminar" }));
+    expect(await within(group).findByRole("alert")).toBeInTheDocument();
+  });
+
+  it("opens the form prefilled when editing a dose", async () => {
+    list = [vac({ name: "Óctuple", appliedOn: "2026-03-05", vetName: "Dra. Soto" })];
+    stub();
+    render(<PetVaccines petId={PET} species="dog" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Editar Óctuple" }));
+    expect((screen.getByLabelText("Vacuna") as HTMLSelectElement).value).toBe("Óctuple");
+    expect((screen.getByLabelText("Fecha de aplicación") as HTMLInputElement).value).toBe("2026-03-05");
+    expect((screen.getByLabelText("Veterinario") as HTMLInputElement).value).toBe("Dra. Soto");
   });
 
   it("shows a load error with Reintentar", async () => {

@@ -178,6 +178,8 @@ h1, h2, h3, .brand, .metric-card strong, .welcome-banner h2 { font-family: var(-
 .status-badge.success i { background: var(--green); }
 .status-badge.warning { color: var(--amber); background: var(--amber-soft); }
 .status-badge.warning i { background: var(--terracotta); }
+.status-badge.danger { color: var(--danger); background: var(--danger-soft); }
+.status-badge.danger i { background: var(--danger); }
 .status-badge.neutral { color: var(--muted); background: var(--subtle); }
 .status-badge.neutral i { background: var(--muted-2); }
 .date-cell { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 5px; }
@@ -685,7 +687,7 @@ html[data-theme="dark"] .notification-badge { color: var(--ink); }
 .vaccine-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .vaccine-history { margin-top: 4px; padding-left: 14px; border-left: 2px solid var(--line); }
 .vaccine-history .vaccine-row { padding: 10px 0; }
-.vaccine-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 0; }
+.pet-vaccines .vaccine-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 0; }
 .vaccine-link { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; color: var(--primary); font-size: 12px; font-weight: 700; text-decoration: underline; }
 .vaccine-form-wrap { margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
 .vaccine-load-error { display: grid; justify-items: start; gap: 10px; }

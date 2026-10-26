@@ -220,9 +220,9 @@ function PetDetail() {
       </div>
 
       <div className="pet-sections">
-        <PetVaccines petId={pet.id} species={pet.species} />
         <PetTags petId={pet.id} />
         <PetScans petId={pet.id} />
+        <PetVaccines petId={pet.id} species={pet.species} />
       </div>
 
       <Modal open={confirmDelete} title={`¿Eliminar la ficha de ${pet.name}?`} description="Se borrarán sus datos y su foto. Esta acción no se puede deshacer." onClose={() => setConfirmDelete(false)}>

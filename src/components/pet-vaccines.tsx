@@ -5,19 +5,19 @@ import { VACCINE_UPLOAD_FAILED_MESSAGE, VaccineForm } from "@/components/vaccine
 import { ApiError, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { Vaccine } from "@/lib/types";
-import { deleteVaccine, groupBySeries, listVaccines, todayInSantiago, vaccineCalendarUrl, vaccineFileUrl, vaccineStatusLabel } from "@/lib/vaccines";
+import { deleteVaccine, groupBySeries, listVaccines, seriesKey, todayInSantiago, vaccineCalendarUrl, vaccineFileUrl, vaccineStatusLabel } from "@/lib/vaccines";
 import { CalendarPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type FormState = { mode: "create" } | { mode: "edit"; vaccine: Vaccine } | null;
 
-const BADGE_TONE: Record<Vaccine["status"], string> = {
-  superseded: "neutral",
-  single: "neutral",
-  up_to_date: "success",
-  due_soon: "warning",
-  overdue: "danger",
-};
+/** Tone follows the same client-side label the badge shows, so text and colour never disagree. */
+function badgeTone(label: string): string {
+  if (label.startsWith("Vencida")) return "danger";
+  if (label.startsWith("Vence")) return "warning";
+  if (label === "Al día") return "success";
+  return "neutral";
+}
 
 type Props = {
   petId: string;
@@ -29,13 +29,14 @@ type Props = {
 export function PetVaccines({ petId, species, preparePhoto }: Props) {
   const [vaccines, setVaccines] = useState<Vaccine[] | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [actionError, setActionError] = useState("");
+  const [deleteError, setDeleteError] = useState<{ id: string; message: string } | null>(null);
   const [banner, setBanner] = useState("");
   const [form, setForm] = useState<FormState>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [openHistory, setOpenHistory] = useState<Set<string>>(new Set());
   const section = useRef<HTMLElement>(null);
+  const formWrap = useRef<HTMLDivElement>(null);
   const scrolled = useRef(false);
 
   const load = useCallback(async () => {
@@ -65,13 +66,20 @@ export function PetVaccines({ petId, species, preparePhoto }: Props) {
 
   function clearMessages() {
     setBanner("");
-    setActionError("");
+    setDeleteError(null);
   }
 
   function openForm(next: FormState) {
     clearMessages();
     setConfirmId(null);
     setForm(next);
+    // Wait for the form to mount, then bring it into view and focus its first field.
+    setTimeout(() => {
+      const wrap = formWrap.current;
+      if (!wrap) return;
+      if (typeof wrap.scrollIntoView === "function") wrap.scrollIntoView({ block: "nearest" });
+      wrap.querySelector<HTMLElement>("select, input, textarea")?.focus();
+    }, 0);
   }
 
   async function remove(vaccine: Vaccine) {
@@ -86,7 +94,7 @@ export function PetVaccines({ petId, species, preparePhoto }: Props) {
         setConfirmId(null);
         await load();
       } else {
-        setActionError(errorMessage(caught));
+        setDeleteError({ id: vaccine.id, message: errorMessage(caught) });
       }
     } finally {
       setBusy(false);
@@ -95,7 +103,7 @@ export function PetVaccines({ petId, species, preparePhoto }: Props) {
 
   function onSaved(_vaccine: Vaccine, result: { uploadFailed: boolean }) {
     setForm(null);
-    setActionError("");
+    setDeleteError(null);
     setBanner(result.uploadFailed ? VACCINE_UPLOAD_FAILED_MESSAGE : "");
     void load();
   }
@@ -112,17 +120,18 @@ export function PetVaccines({ petId, species, preparePhoto }: Props) {
   function actions(vaccine: Vaccine) {
     if (confirmId === vaccine.id) {
       return (
-        <div className="pet-tag-confirm" role="group">
+        <div className="pet-tag-confirm" role="group" aria-label={`Confirmar eliminación de ${vaccine.name}`}>
           <span>¿Eliminar este registro? No se puede deshacer.</span>
           <button type="button" className="button danger compact" onClick={() => remove(vaccine)} disabled={busy}>Eliminar</button>
           <button type="button" className="button secondary compact" onClick={() => setConfirmId(null)}>Cancelar</button>
+          {deleteError?.id === vaccine.id && <span className="field-error" role="alert">{deleteError.message}</span>}
         </div>
       );
     }
     return (
       <div className="pet-tag-actions">
-        <button type="button" className="button secondary compact" onClick={() => openForm({ mode: "edit", vaccine })}><Pencil size={14} /> Editar</button>
-        <button type="button" className="button ghost compact" onClick={() => { clearMessages(); setConfirmId(vaccine.id); }} disabled={busy}><Trash2 size={14} /> Eliminar</button>
+        <button type="button" className="button secondary compact" aria-label={`Editar ${vaccine.name}`} onClick={() => openForm({ mode: "edit", vaccine })}><Pencil size={14} /> Editar</button>
+        <button type="button" className="button ghost compact" aria-label={`Eliminar ${vaccine.name}`} onClick={() => { clearMessages(); setConfirmId(vaccine.id); }} disabled={busy}><Trash2 size={14} /> Eliminar</button>
       </div>
     );
   }
@@ -159,17 +168,16 @@ export function PetVaccines({ petId, species, preparePhoto }: Props) {
         )}
       </div>
       <div className="pet-section-body">
-        {banner && <div className="notice success" role="status">{banner}</div>}
+        {banner && <div className="notice error" role="status">{banner}</div>}
         {loadError && (
           <div className="vaccine-load-error">
             <Notice message={loadError} kind="error" />
             <button type="button" className="button secondary compact" onClick={() => { clearMessages(); void load(); }}>Reintentar</button>
           </div>
         )}
-        <Notice message={actionError} kind="error" />
 
         {form && (
-          <div className="vaccine-form-wrap">
+          <div className="vaccine-form-wrap" ref={formWrap}>
             <VaccineForm
               key={form.mode === "edit" ? form.vaccine.id : "new"}
               petId={petId}
@@ -188,7 +196,7 @@ export function PetVaccines({ petId, species, preparePhoto }: Props) {
 
         <ul className="vaccine-list">
           {groups.map(({ latest, history }) => {
-            const key = latest.id;
+            const key = seriesKey(latest.name);
             const open = openHistory.has(key);
             const label = vaccineStatusLabel(latest, today);
             return (
@@ -197,7 +205,7 @@ export function PetVaccines({ petId, species, preparePhoto }: Props) {
                   <div className="pet-tag-main">
                     <strong>{latest.name}</strong>
                     <p>
-                      {label && <span className={`status-badge ${BADGE_TONE[latest.status]}`}><i />{label}</span>}
+                      {label && <span className={`status-badge ${badgeTone(label)}`}><i />{label}</span>}
                       <span>Aplicada el {formatDate(`${latest.appliedOn}T12:00:00`)}</span>
                       {latest.nextDueOn && <span>Próxima: {formatDate(`${latest.nextDueOn}T12:00:00`)}</span>}
                     </p>
