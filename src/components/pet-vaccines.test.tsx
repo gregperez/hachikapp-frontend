@@ -137,8 +137,43 @@ describe("PetVaccines", () => {
     await userEvent.upload(screen.getByLabelText("Foto"), new File(["x"], "v.png", { type: "image/png" }));
     list = [vac()];
     await userEvent.click(screen.getByRole("button", { name: /Guardar/ }));
-    const banner = await screen.findByRole("status");
-    expect(banner).toHaveTextContent(VACCINE_UPLOAD_FAILED_MESSAGE);
+    // The form reopens in edit mode, so its next-due <output> is also a status; find the banner by text.
+    const banner = await screen.findByText(VACCINE_UPLOAD_FAILED_MESSAGE);
+    expect(banner).toHaveAttribute("role", "status");
+  });
+
+  it("reopens the saved dose in edit mode after a failed upload so it can be retried", async () => {
+    let photoAttempts = 0;
+    stub((c) => {
+      if (!c.url.endsWith("/photo")) return undefined;
+      photoAttempts += 1;
+      if (photoAttempts > 1) return new Response(null, { status: 204 });
+      return new Response(JSON.stringify({ detail: "x", status: 500 }), { status: 500, headers: { "Content-Type": "application/problem+json" } });
+    });
+    const preparePhoto = vi.fn(async () => new Blob(["jpg"], { type: "image/jpeg" }));
+    render(<PetVaccines petId={PET} species="dog" preparePhoto={preparePhoto} />);
+    await screen.findByText(EMPTY);
+    await userEvent.click(screen.getByRole("button", { name: "Registrar vacuna" }));
+    fireEvent.change(screen.getByLabelText("Vacuna"), { target: { value: "Antirrábica" } });
+    await userEvent.upload(screen.getByLabelText("Foto"), new File(["x"], "v.png", { type: "image/png" }));
+    list = [vac({ version: 7 })];
+    await userEvent.click(screen.getByRole("button", { name: /Guardar/ }));
+    expect(await screen.findByText(VACCINE_UPLOAD_FAILED_MESSAGE)).toHaveAttribute("role", "status");
+    await waitFor(() => expect(calls.filter((c) => c.method === "GET")).toHaveLength(2));
+    // The form stays open, now editing the saved dose.
+    expect(screen.getByRole("button", { name: /Guardar/ })).toBeInTheDocument();
+    expect(screen.getByLabelText("Vacuna")).toHaveValue("Antirrábica");
+
+    await userEvent.upload(screen.getByLabelText("Foto"), new File(["x"], "v.png", { type: "image/png" }));
+    await userEvent.click(screen.getByRole("button", { name: /Guardar/ }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Guardar/ })).toBeNull());
+    const writes = calls.filter((c) => c.method !== "GET").map((c) => `${c.method} ${c.url}`);
+    expect(writes).toEqual([
+      `POST /api/backend/v1/pets/${PET}/vaccines`,
+      `PUT /api/backend/v1/pets/${PET}/vaccines/v1/photo`,
+      `PUT /api/backend/v1/pets/${PET}/vaccines/v1`,
+      `PUT /api/backend/v1/pets/${PET}/vaccines/v1/photo`,
+    ]);
   });
 
   it("colours an overdue dose with the danger tone", async () => {

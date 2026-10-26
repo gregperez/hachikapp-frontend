@@ -217,17 +217,20 @@ export function VaccineForm({ petId, species, vaccine, onSaved, onCancel, prepar
     }
 
     let uploadFailed = false;
+    let uploadMessage = VACCINE_UPLOAD_FAILED_MESSAGE;
     const uploads: Array<["photo" | "certificate", Blob & { name?: string }]> = [];
     if (photo) uploads.push(["photo", new File([photo], "foto.jpg", { type: photo.type || "image/jpeg" })]);
     if (certificate) uploads.push(["certificate", certificate]);
     for (const [kind, file] of uploads) {
       try {
         await uploadVaccineFile(petId, result.id, kind, file);
-      } catch {
+      } catch (caught) {
         uploadFailed = true;
+        // Too large or wrong format: the specific message says what to fix; network and 5xx keep the generic one.
+        if (caught instanceof ApiError && (caught.status === 413 || caught.status === 422)) uploadMessage = errorMessage(caught);
       }
     }
-    if (uploadFailed) setMessage(VACCINE_UPLOAD_FAILED_MESSAGE);
+    if (uploadFailed) setMessage(uploadMessage);
     setSaving(false);
     onSaved(result, { uploadFailed });
   }

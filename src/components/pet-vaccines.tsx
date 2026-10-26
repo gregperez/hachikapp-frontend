@@ -101,8 +101,9 @@ export function PetVaccines({ petId, species, preparePhoto }: Props) {
     }
   }
 
-  function onSaved(_vaccine: Vaccine, result: { uploadFailed: boolean }) {
-    setForm(null);
+  function onSaved(vaccine: Vaccine, result: { uploadFailed: boolean }) {
+    // A failed upload reopens the saved dose in edit mode so the file can be retried right away.
+    setForm(result.uploadFailed ? { mode: "edit", vaccine } : null);
     setDeleteError(null);
     setBanner(result.uploadFailed ? VACCINE_UPLOAD_FAILED_MESSAGE : "");
     void load();

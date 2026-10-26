@@ -139,7 +139,7 @@ describe("VaccineForm", () => {
     stub((call) => call.method === "PUT" ? problem(409, "The vaccine was updated by someone else") : undefined);
     renderForm({ vaccine: saved() });
     await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
-    expect(await screen.findByText("La vacuna cambió mientras la editabas. Recárgala para ver la versión más reciente.")).toBeInTheDocument();
+    expect(await screen.findByText("Alguien más actualizó esta vacuna. Recarga para ver los cambios.")).toBeInTheDocument();
   });
 
   it("rejects a 6 MB certificate without posting", async () => {
@@ -175,6 +175,20 @@ describe("VaccineForm", () => {
     await userEvent.upload(screen.getByLabelText("Certificado"), new File(["%PDF-1"], "cert.pdf", { type: "application/pdf" }));
     await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
     expect(await screen.findByText("La vacuna quedó guardada, pero no pudimos subir el archivo. Inténtalo de nuevo desde Editar.")).toBeInTheDocument();
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: "vac-1" }), { uploadFailed: true });
+  });
+
+  it.each([
+    [413, "The file is too large", "El archivo es demasiado grande."],
+    [422, "The file must be a PDF, JPEG or PNG", "El archivo debe ser PDF, JPEG o PNG."],
+  ])("shows the specific message when the upload answers %i", async (status, detail, text) => {
+    stub((call) => call.url.endsWith("/certificate") ? problem(status, detail, status === 422 ? [{ field: "file", code: "format" }] : undefined) : undefined);
+    const { onSaved } = renderForm();
+    await userEvent.selectOptions(screen.getByLabelText("Vacuna"), "Antirrábica");
+    await userEvent.upload(screen.getByLabelText("Certificado"), new File(["%PDF-1"], "cert.pdf", { type: "application/pdf" }));
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText("La vacuna quedó guardada, pero no pudimos subir el archivo. Inténtalo de nuevo desde Editar.")).toBeNull();
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: "vac-1" }), { uploadFailed: true });
   });
 

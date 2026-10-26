@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { ApiError, dataOf, errorMessage } from "@/lib/api";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError, api, dataOf, errorMessage } from "@/lib/api";
 
 describe("errorMessage", () => {
   it("maps a password validation problem", () => {
@@ -61,12 +61,45 @@ describe("vaccine errors", () => {
   it("translates the vaccine and file problems from the API", () => {
     expect(errorMessage(new ApiError("The pet already has 200 vaccine records", 409))).toBe("Esta mascota ya tiene 200 registros de vacunas.");
     expect(errorMessage(new ApiError("The vaccine was updated by someone else", 409)))
-      .toBe("La vacuna cambió mientras la editabas. Recárgala para ver la versión más reciente.");
+      .toBe("Alguien más actualizó esta vacuna. Recarga para ver los cambios.");
     expect(errorMessage(new ApiError("The file must be a PDF, JPEG or PNG", 422))).toBe("El archivo debe ser PDF, JPEG o PNG.");
     expect(errorMessage(new ApiError("The file is too large", 413))).toBe("El archivo es demasiado grande.");
   });
 
   it("translates any 413 regardless of the detail text", () => {
     expect(errorMessage(new ApiError("Request Entity Too Large", 413))).toBe("El archivo es demasiado grande.");
+  });
+});
+
+describe("vaccine not found", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  function notFound() {
+    return new Response(JSON.stringify({ title: "Not found", detail: "The requested resource was not found", status: 404 }), {
+      status: 404,
+      headers: { "Content-Type": "application/problem+json" },
+    });
+  }
+
+  async function failure(path: string): Promise<unknown> {
+    vi.stubGlobal("fetch", vi.fn(async () => notFound()));
+    try {
+      await api(path, { method: "PUT", body: "{}" });
+    } catch (caught) {
+      return caught;
+    }
+    throw new Error("expected the request to fail");
+  }
+
+  it("says the vaccine was not found for a 404 on a vaccine route", async () => {
+    expect(errorMessage(await failure("v1/pets/p1/vaccines/v1"))).toBe("No encontramos esta vacuna");
+    expect(errorMessage(await failure("/v1/pets/p1/vaccines"))).toBe("No encontramos esta vacuna");
+    expect(errorMessage(await failure("v1/pets/p1/vaccines/v1/certificate"))).toBe("No encontramos esta vacuna");
+  });
+
+  it("keeps the generic text for other 404s", async () => {
+    expect(errorMessage(await failure("v1/pets/p1"))).toBe("No encontramos lo que buscabas.");
+    expect(errorMessage(await failure("v1/pets/p1/tags"))).toBe("No encontramos lo que buscabas.");
+    expect(errorMessage(new ApiError("The requested resource was not found", 404))).toBe("No encontramos lo que buscabas.");
   });
 });

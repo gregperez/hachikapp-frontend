@@ -5,6 +5,8 @@ export class ApiError extends Error {
     message: string,
     public status: number,
     public problem?: ApiProblem,
+    /** Backend path of the failed request (e.g. "v1/pets/{id}/vaccines/{vid}"), when known. */
+    public path?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -12,7 +14,8 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`/api/backend/${path.replace(/^\//, "")}`, {
+  const backendPath = path.replace(/^\//, "");
+  const response = await fetch(`/api/backend/${backendPath}`, {
     ...init,
     headers: {
       ...(init.body ? { "Content-Type": "application/json" } : {}),
@@ -27,6 +30,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       problem.detail || problem.title || "No pudimos completar la solicitud.",
       response.status,
       problem,
+      backendPath,
     );
   }
 
@@ -36,6 +40,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 export function dataOf<T>(envelope: ApiEnvelope<T>): T {
   return envelope.data;
 }
+
+const VACCINE_ROUTE = /^v1\/pets\/[^/]+\/vaccines(?:[/?]|$)/;
 
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -56,12 +62,16 @@ export function errorMessage(error: unknown): string {
       "The pet already has 5 active tags": "Tu mascota ya tiene 5 placas activas",
       "Tag not found": "No encontramos esta placa",
       "The pet already has 200 vaccine records": "Esta mascota ya tiene 200 registros de vacunas.",
-      "The vaccine was updated by someone else": "La vacuna cambió mientras la editabas. Recárgala para ver la versión más reciente.",
+      "The vaccine was updated by someone else": "Alguien más actualizó esta vacuna. Recarga para ver los cambios.",
       "The file must be a PDF, JPEG or PNG": "El archivo debe ser PDF, JPEG o PNG.",
       "The file is too large": "El archivo es demasiado grande.",
       "Location already shared": "Ya compartiste tu ubicación",
       "The requested resource was not found": "No encontramos lo que buscabas.",
     };
+    // The backend answers a missing or foreign vaccine with the generic 404 detail, so tell it apart by route.
+    if (error.status === 404 && error.message === "The requested resource was not found" && VACCINE_ROUTE.test(error.path || "")) {
+      return "No encontramos esta vacuna";
+    }
     if (translations[error.message]) return translations[error.message];
     if (error.status === 413) return "El archivo es demasiado grande.";
     if (error.status === 429) return "Hiciste muchos intentos. Espera un momento e intenta de nuevo.";
