@@ -63,10 +63,10 @@ describe("vaccine errors", () => {
     expect(errorMessage(new ApiError("The vaccine was updated by someone else", 409)))
       .toBe("La vacuna cambió mientras la editabas. Recárgala para ver la versión más reciente.");
     expect(errorMessage(new ApiError("The file must be a PDF, JPEG or PNG", 422))).toBe("El archivo debe ser PDF, JPEG o PNG.");
-    expect(errorMessage(new ApiError("The file is too large", 413))).toBe("El archivo supera el tamaño máximo (5 MB).");
+    expect(errorMessage(new ApiError("The file is too large", 413))).toBe("El archivo es demasiado grande.");
   });
 
   it("translates any 413 regardless of the detail text", () => {
-    expect(errorMessage(new ApiError("Request Entity Too Large", 413))).toBe("El archivo supera el tamaño máximo (5 MB).");
+    expect(errorMessage(new ApiError("Request Entity Too Large", 413))).toBe("El archivo es demasiado grande.");
   });
 });

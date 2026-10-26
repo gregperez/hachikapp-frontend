@@ -669,3 +669,11 @@ html[data-theme="dark"] .button.danger { color: var(--canvas); }
 .notification-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 8px 0 0; color: var(--muted); font-size: 12px; }
 .notification-meta a { display: inline-flex; align-items: center; gap: 4px; color: var(--forest); font-weight: 650; }
 html[data-theme="dark"] .notification-badge { color: var(--ink); }
+
+.vaccine-form { display: grid; gap: 16px; }
+.vaccine-field { display: grid; align-content: start; gap: 7px; }
+.vaccine-field > label, .vaccine-field-label { color: var(--ink); font-size: 11px; font-weight: 700; }
+.vaccine-field input[type="file"] { height: auto; padding: 9px 12px; }
+.vaccine-next-due { color: var(--ink); font-size: 13px; font-weight: 600; }
+.vaccine-form .link-button { justify-self: start; padding: 0; color: var(--primary); background: none; border: 0; font: inherit; font-size: 11px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.vaccine-form-actions { display: flex; justify-content: flex-end; gap: 10px; }
