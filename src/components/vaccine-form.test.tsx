@@ -175,7 +175,77 @@ describe("VaccineForm", () => {
     await userEvent.upload(screen.getByLabelText("Certificado"), new File(["%PDF-1"], "cert.pdf", { type: "application/pdf" }));
     await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
     expect(await screen.findByText("La vacuna quedó guardada, pero no pudimos subir el archivo. Inténtalo de nuevo desde Editar.")).toBeInTheDocument();
-    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: "vac-1" }));
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: "vac-1" }), { uploadFailed: true });
+  });
+
+  it("reports uploadFailed false on success", async () => {
+    stub();
+    const { onSaved } = renderForm();
+    await userEvent.selectOptions(screen.getByLabelText("Vacuna"), "Antirrábica");
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: "vac-1" }), { uploadFailed: false });
+  });
+
+  it("still uploads the certificate when the photo upload fails", async () => {
+    stub((call) => call.url.endsWith("/photo") ? problem(500, "boom") : undefined);
+    const { onSaved } = renderForm({ preparePhoto: async () => new Blob(["jpg"], { type: "image/jpeg" }) });
+    await userEvent.selectOptions(screen.getByLabelText("Vacuna"), "Antirrábica");
+    await userEvent.upload(screen.getByLabelText("Foto"), new File(["x"], "foto.png", { type: "image/png" }));
+    await userEvent.upload(screen.getByLabelText("Certificado"), new File(["%PDF-1"], "cert.pdf", { type: "application/pdf" }));
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(calls.map((c) => c.url)).toEqual([
+      `/api/backend/v1/pets/${PET}/vaccines`,
+      `/api/backend/v1/pets/${PET}/vaccines/vac-1/photo`,
+      `/api/backend/v1/pets/${PET}/vaccines/vac-1/certificate`,
+    ]);
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: "vac-1" }), { uploadFailed: true });
+  });
+
+  it("disables Guardar while the photo is being prepared", async () => {
+    stub();
+    let finish: (blob: Blob) => void = () => {};
+    const pending = new Promise<Blob>((resolve) => { finish = resolve; });
+    renderForm({ preparePhoto: () => pending });
+    await userEvent.upload(screen.getByLabelText("Foto"), new File(["x"], "foto.png", { type: "image/png" }));
+    expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
+    finish(new Blob(["jpg"], { type: "image/jpeg" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Guardar" })).not.toBeDisabled());
+  });
+
+  it("keeps the certificate error when the server answers 422", async () => {
+    stub((call) => call.method === "POST" ? problem(422, "invalid", [{ field: "name", code: "max" }]) : undefined);
+    renderForm();
+    await userEvent.selectOptions(screen.getByLabelText("Vacuna"), "Antirrábica");
+    await userEvent.upload(screen.getByLabelText("Certificado"), new File([new Uint8Array(6 * 1024 * 1024)], "cert.pdf", { type: "application/pdf" }));
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(calls).toHaveLength(0);
+    expect(screen.getByText("El certificado supera el tamaño máximo (5 MB).")).toBeInTheDocument();
+  });
+
+  it("shows the generic message when a 422 maps to no visible field", async () => {
+    stub((call) => call.method === "POST" ? problem(422, "The request is invalid", [{ field: "periodValue", code: "range" }]) : undefined);
+    renderForm();
+    await userEvent.selectOptions(screen.getByLabelText("Vacuna"), "Antirrábica");
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByText("Guardando…")).not.toBeInTheDocument());
+    expect(screen.queryByText("Revisa los datos marcados.")).not.toBeInTheDocument();
+  });
+
+  it("resets the manual next dose when the period becomes single", async () => {
+    stub();
+    renderForm();
+    await userEvent.selectOptions(screen.getByLabelText("Vacuna"), "Antirrábica");
+    setDate("Fecha de aplicación", "2026-01-31");
+    await userEvent.click(screen.getByRole("button", { name: "Cambiar fecha" }));
+    setDate("Fecha de la próxima dosis", "2026-12-01");
+    await userEvent.selectOptions(screen.getByLabelText("Periodicidad"), "single");
+    expect(screen.queryByLabelText("Fecha de la próxima dosis")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(bodyOf(calls[0])).not.toHaveProperty("nextDueOn");
   });
 
   it("sends the version when editing and shows current file presence", async () => {

@@ -13,21 +13,23 @@ import {
   uploadVaccineFile,
 } from "@/lib/vaccines";
 import { Notice } from "@/components/ui";
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 
 type Props = {
   petId: string;
   /** Pet species value ("dog", "cat" or anything else). */
   species: string;
   vaccine?: Vaccine;
-  onSaved: (vaccine: Vaccine) => void;
+  /** Called after the vaccine is saved; `uploadFailed` is true when a photo or certificate upload failed. */
+  onSaved: (vaccine: Vaccine, result: { uploadFailed: boolean }) => void;
   onCancel: () => void;
   /** Resizes and strips the photo before upload; defaults to the pet photo pipeline. */
   preparePhoto?: (file: File) => Promise<Blob>;
 };
 
 const OTHER = "__other__";
-const UPLOAD_FAILED = "La vacuna quedó guardada, pero no pudimos subir el archivo. Inténtalo de nuevo desde Editar.";
+export const VACCINE_UPLOAD_FAILED_MESSAGE = "La vacuna quedó guardada, pero no pudimos subir el archivo. Inténtalo de nuevo desde Editar.";
+const CERTIFICATE_TOO_LARGE = "El certificado supera el tamaño máximo (5 MB).";
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
 const PERIOD_OPTIONS: Array<{ value: VaccinePeriodKind; label: string }> = [
@@ -81,6 +83,9 @@ export function VaccineForm({ petId, species, vaccine, onSaved, onCancel, prepar
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [certificate, setCertificate] = useState<File | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [fileErrors, setFileErrors] = useState<Record<string, string>>({});
+  const [preparingPhoto, setPreparingPhoto] = useState(false);
+  const photoRun = useRef(0);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -88,6 +93,17 @@ export function VaccineForm({ petId, species, vaccine, onSaved, onCancel, prepar
   const range = periodRange(periodKind);
   const valueOk = !range || (Number.isInteger(value) && value >= range[0] && value <= range[1]);
   const computed = valueOk ? computeNextDue(appliedOn, periodKind, range ? value : undefined) : null;
+
+  const shown = { ...errors, ...fileErrors };
+
+  function clearFileError(field: string) {
+    setFileErrors((current) => {
+      if (!current[field]) return current;
+      const rest = { ...current };
+      delete rest[field];
+      return rest;
+    });
+  }
 
   function clearError(field: string) {
     setErrors((current) => {
@@ -98,39 +114,56 @@ export function VaccineForm({ petId, species, vaccine, onSaved, onCancel, prepar
     });
   }
 
+  function applyPeriodKind(next: VaccinePeriodKind) {
+    setPeriodKind(next);
+    if (next === "single") {
+      setManual(false);
+      setManualDate("");
+      clearError("nextDueOn");
+    }
+  }
+
   function chooseVaccine(next: string) {
     setChoice(next);
     clearError("name");
     const entry = catalog.find((item) => item.name === next);
     if (entry && !periodTouched) {
-      setPeriodKind(entry.periodKind);
+      applyPeriodKind(entry.periodKind);
       setPeriodValue("");
     }
   }
 
   function choosePeriod(next: VaccinePeriodKind) {
-    setPeriodKind(next);
+    applyPeriodKind(next);
     setPeriodTouched(true);
     clearError("periodKind");
     clearError("periodValue");
   }
 
   async function onPhoto(file: File | undefined) {
-    clearError("photo");
+    const run = ++photoRun.current;
+    clearFileError("photo");
     setPhoto(null);
-    if (!file) return;
+    if (!file) {
+      setPreparingPhoto(false);
+      return;
+    }
+    setPreparingPhoto(true);
     try {
-      setPhoto(await preparePhoto(file));
+      const prepared = await preparePhoto(file);
+      if (run === photoRun.current) setPhoto(prepared);
     } catch (caught) {
-      setErrors((current) => ({ ...current, photo: caught instanceof Error ? caught.message : "No pudimos leer esa imagen." }));
+      if (run === photoRun.current) setFileErrors((current) => ({ ...current, photo: caught instanceof Error ? caught.message : "No pudimos leer esa imagen." }));
+    } finally {
+      if (run === photoRun.current) setPreparingPhoto(false);
     }
   }
 
   function onCertificate(file: File | undefined) {
-    clearError("certificate");
+    clearFileError("certificate");
     setCertificate(file ?? null);
     if (file && file.size > MAX_CERTIFICATE_BYTES) {
-      setErrors((current) => ({ ...current, certificate: "El certificado supera el tamaño máximo (5 MB)." }));
+      setFileErrors((current) => ({ ...current, certificate: CERTIFICATE_TOO_LARGE }));
     }
   }
 
@@ -141,19 +174,17 @@ export function VaccineForm({ petId, species, vaccine, onSaved, onCancel, prepar
     if (!appliedOn) found.appliedOn = FIELD_MESSAGES.required;
     else if (appliedOn > today) found.appliedOn = FIELD_MESSAGES.future;
     if (!valueOk) found.periodValue = FIELD_MESSAGES.range;
-    if (manual && !manualDate) found.nextDueOn = FIELD_MESSAGES.required;
-    if (errors.photo) found.photo = errors.photo;
-    if (certificate && certificate.size > MAX_CERTIFICATE_BYTES) found.certificate = "El certificado supera el tamaño máximo (5 MB).";
+    if (manual && periodKind !== "single" && !manualDate) found.nextDueOn = FIELD_MESSAGES.required;
     return found;
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || preparingPhoto) return;
     const local = validate();
     setErrors(local);
     setMessage("");
-    if (Object.keys(local).length > 0) return;
+    if (Object.keys(local).length > 0 || Object.keys(fileErrors).length > 0) return;
 
     const input: VaccineInput = {
       name: choice === OTHER ? customName.trim() : choice,
@@ -161,7 +192,7 @@ export function VaccineForm({ petId, species, vaccine, onSaved, onCancel, prepar
       periodKind,
     };
     if (range) input.periodValue = value;
-    if (manual) input.nextDueOn = manualDate;
+    if (manual && periodKind !== "single") input.nextDueOn = manualDate;
     if (vetName.trim()) input.vetName = vetName.trim();
     if (place.trim()) input.place = place.trim();
     if (vaccine) input.version = vaccine.version;
@@ -173,8 +204,11 @@ export function VaccineForm({ petId, species, vaccine, onSaved, onCancel, prepar
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 422) {
         const found = fieldErrors(caught.problem);
+        const visible = new Set(["name", "appliedOn", "periodKind", "vetName", "place", "photo", "certificate"]);
+        if (range) visible.add("periodValue");
+        if (manual && periodKind !== "single") visible.add("nextDueOn");
         setErrors(found);
-        setMessage(Object.keys(found).length > 0 ? "Revisa los datos marcados." : errorMessage(caught));
+        setMessage(Object.keys(found).some((key) => visible.has(key)) ? "Revisa los datos marcados." : errorMessage(caught));
       } else {
         setMessage(errorMessage(caught));
       }
@@ -193,18 +227,18 @@ export function VaccineForm({ petId, species, vaccine, onSaved, onCancel, prepar
         uploadFailed = true;
       }
     }
-    if (uploadFailed) setMessage(UPLOAD_FAILED);
+    if (uploadFailed) setMessage(VACCINE_UPLOAD_FAILED_MESSAGE);
     setSaving(false);
-    onSaved(result);
+    onSaved(result, { uploadFailed });
   }
 
   const field = (name: string, id: string) => ({
     id,
-    "aria-invalid": errors[name] ? true : undefined,
-    "aria-describedby": errors[name] ? `${id}-error` : undefined,
+    "aria-invalid": shown[name] ? true : undefined,
+    "aria-describedby": shown[name] ? `${id}-error` : undefined,
   });
   const error = (name: string, id: string) =>
-    errors[name] ? <span className="field-error" id={`${id}-error`} role="alert">{errors[name]}</span> : null;
+    shown[name] ? <span className="field-error" id={`${id}-error`} role="alert">{shown[name]}</span> : null;
 
   return (
     <form className="vaccine-form" onSubmit={submit} noValidate>
@@ -309,7 +343,7 @@ export function VaccineForm({ petId, species, vaccine, onSaved, onCancel, prepar
 
       <div className="vaccine-form-actions">
         <button type="button" className="button secondary" onClick={onCancel}>Cancelar</button>
-        <button type="submit" className="button primary" disabled={saving}>{saving ? "Guardando…" : "Guardar"}</button>
+        <button type="submit" className="button primary" disabled={saving || preparingPhoto}>{saving ? "Guardando…" : "Guardar"}</button>
       </div>
     </form>
   );
