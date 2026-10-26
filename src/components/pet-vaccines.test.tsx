@@ -1,0 +1,153 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { vaccineCalendarUrl, vaccineFileUrl } from "@/lib/vaccines";
+import type { Vaccine } from "@/lib/types";
+import { VACCINE_UPLOAD_FAILED_MESSAGE } from "./vaccine-form";
+import { PetVaccines } from "./pet-vaccines";
+
+const PET = "2f1c5a0e-6a43-4f8e-9a51-0c2f3f9b7d11";
+
+function vac(over: Partial<Vaccine> = {}): Vaccine {
+  return {
+    id: "v1", petId: PET, name: "Antirrábica", appliedOn: "2026-01-31", periodKind: "yearly", nextDueOn: "2099-01-31",
+    nextDueManual: false, hasPhoto: false, hasCertificate: false, status: "up_to_date", version: 1,
+    createdAt: "2026-01-31T10:00:00Z", updatedAt: "2026-01-31T10:00:00Z", ...over,
+  };
+}
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify({ status, message: "Ok", data }), { status, headers: { "Content-Type": "application/json" } });
+}
+
+type Call = { url: string; method: string; body?: unknown };
+let calls: Call[];
+let list: Vaccine[];
+
+function stub(handler?: (call: Call) => Response | undefined) {
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    const call: Call = { url, method: init?.method ?? "GET", body: init?.body };
+    calls.push(call);
+    const special = handler?.(call);
+    if (special) return special;
+    if (call.method === "GET") return json(list);
+    if (call.method === "DELETE") return new Response(null, { status: 204 });
+    if (call.url.endsWith("/photo") || call.url.endsWith("/certificate")) return new Response(null, { status: 204 });
+    return json(vac(JSON.parse(call.body as string)), 201);
+  }));
+}
+
+const EMPTY = "Aún no registras vacunas. Agrega la primera para que te avisemos cuando toque la siguiente.";
+
+describe("PetVaccines", () => {
+  beforeEach(() => { calls = []; list = []; });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("shows the empty text", async () => {
+    stub();
+    render(<PetVaccines petId={PET} species="dog" />);
+    expect(await screen.findByText(EMPTY)).toBeInTheDocument();
+    expect(document.getElementById("vacunas")).not.toBeNull();
+  });
+
+  it("groups by vaccine showing the latest dose with its badge and a folded history", async () => {
+    list = [
+      vac({ id: "new", appliedOn: "2026-02-01", nextDueOn: "2099-02-01" }),
+      vac({ id: "old", appliedOn: "2025-02-01", nextDueOn: "2026-02-01", status: "superseded", vetName: "Dra. Pérez" }),
+      vac({ id: "u", name: "Triple felina", appliedOn: "2026-03-01", periodKind: "single", nextDueOn: undefined, status: "single" }),
+    ];
+    stub();
+    render(<PetVaccines petId={PET} species="dog" />);
+    expect(await screen.findByText("Antirrábica")).toBeInTheDocument();
+    expect(screen.getByText("Triple felina")).toBeInTheDocument();
+    expect(screen.getByText("Al día")).toBeInTheDocument();
+    expect(screen.getByText("Dosis única")).toBeInTheDocument();
+    expect(screen.queryByText(/Dra\. Pérez/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Ver dosis anteriores (1)" }));
+    expect(screen.getByText(/Dra\. Pérez/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ocultar dosis anteriores" }));
+    expect(screen.queryByText(/Dra\. Pérez/)).toBeNull();
+  });
+
+  it("deletes with inline confirmation and can cancel", async () => {
+    list = [vac()];
+    stub();
+    render(<PetVaccines petId={PET} species="dog" />);
+    await screen.findByText("Antirrábica");
+    await userEvent.click(screen.getByRole("button", { name: "Eliminar" }));
+    expect(screen.getByText("¿Eliminar este registro? No se puede deshacer.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByText("¿Eliminar este registro? No se puede deshacer.")).toBeNull();
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+
+    await userEvent.click(screen.getByRole("button", { name: "Eliminar" }));
+    const group = screen.getByText("¿Eliminar este registro? No se puede deshacer.").parentElement as HTMLElement;
+    list = [];
+    await userEvent.click(within(group).getByRole("button", { name: "Eliminar" }));
+    expect(await screen.findByText(EMPTY)).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "DELETE")?.url).toBe(`/api/backend/v1/pets/${PET}/vaccines/v1`);
+  });
+
+  it("offers the calendar link only with a next due date", async () => {
+    list = [vac({ id: "a" }), vac({ id: "b", name: "Triple felina", periodKind: "single", nextDueOn: undefined, status: "single" })];
+    stub();
+    render(<PetVaccines petId={PET} species="dog" />);
+    await screen.findByText("Antirrábica");
+    const links = screen.getAllByRole("link", { name: "Agregar al calendario" });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute("href", vaccineCalendarUrl(PET, "a"));
+    expect(links[0]).toHaveAttribute("download");
+  });
+
+  it("shows photo and certificate links only when they exist", async () => {
+    list = [vac({ id: "a", hasPhoto: true }), vac({ id: "b", name: "Óctuple", hasCertificate: true })];
+    stub();
+    render(<PetVaccines petId={PET} species="dog" />);
+    await screen.findByText("Antirrábica");
+    const photo = screen.getByRole("link", { name: "Ver foto" });
+    expect(photo).toHaveAttribute("href", vaccineFileUrl(PET, "a", "photo"));
+    expect(photo).toHaveAttribute("target", "_blank");
+    expect(photo).toHaveAttribute("rel", "noopener");
+    expect(screen.getAllByRole("link", { name: "Ver foto" })).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Ver certificado" })).toHaveAttribute("href", vaccineFileUrl(PET, "b", "certificate"));
+    expect(screen.getAllByRole("link", { name: "Ver certificado" })).toHaveLength(1);
+  });
+
+  it("opens the form with Registrar vacuna and reloads after saving", async () => {
+    stub();
+    const preparePhoto = vi.fn(async () => new Blob(["jpg"], { type: "image/jpeg" }));
+    render(<PetVaccines petId={PET} species="dog" preparePhoto={preparePhoto} />);
+    await screen.findByText(EMPTY);
+    await userEvent.click(screen.getByRole("button", { name: "Registrar vacuna" }));
+    fireEvent.change(screen.getByLabelText("Vacuna"), { target: { value: "Antirrábica" } });
+    list = [vac()];
+    await userEvent.click(screen.getByRole("button", { name: /Guardar/ }));
+    expect(await screen.findByText("Al día")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Guardar/ })).toBeNull();
+    expect(calls.filter((c) => c.method === "GET")).toHaveLength(2);
+  });
+
+  it("keeps an upload-failed banner after saving", async () => {
+    stub((c) => (c.url.endsWith("/photo") ? new Response(JSON.stringify({ detail: "x", status: 500 }), { status: 500, headers: { "Content-Type": "application/problem+json" } }) : undefined));
+    const preparePhoto = vi.fn(async () => new Blob(["jpg"], { type: "image/jpeg" }));
+    render(<PetVaccines petId={PET} species="dog" preparePhoto={preparePhoto} />);
+    await screen.findByText(EMPTY);
+    await userEvent.click(screen.getByRole("button", { name: "Registrar vacuna" }));
+    fireEvent.change(screen.getByLabelText("Vacuna"), { target: { value: "Antirrábica" } });
+    await userEvent.upload(screen.getByLabelText("Foto"), new File(["x"], "v.png", { type: "image/png" }));
+    list = [vac()];
+    await userEvent.click(screen.getByRole("button", { name: /Guardar/ }));
+    const banner = await screen.findByRole("status");
+    expect(banner).toHaveTextContent(VACCINE_UPLOAD_FAILED_MESSAGE);
+  });
+
+  it("shows a load error with Reintentar", async () => {
+    let fail = true;
+    stub((c) => (c.method === "GET" && fail ? new Response(JSON.stringify({ detail: "boom", status: 500 }), { status: 500, headers: { "Content-Type": "application/problem+json" } }) : undefined));
+    render(<PetVaccines petId={PET} species="dog" />);
+    const retry = await screen.findByRole("button", { name: "Reintentar" });
+    fail = false;
+    await userEvent.click(retry);
+    expect(await screen.findByText(EMPTY)).toBeInTheDocument();
+  });
+});

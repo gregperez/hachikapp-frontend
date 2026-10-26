@@ -38,7 +38,7 @@ const pet = {
 const realFetch = globalThis.fetch;
 
 function respond(url: string) {
-  const list = url.includes("/tags") || url.includes("/scans")
+  const list = url.includes("/tags") || url.includes("/vaccines") || url.includes("/scans")
     ? (url.includes("/scans") ? { data: [], limit: 10, hasNext: false } : [])
     : pet;
   return new Response(JSON.stringify({ status: 200, message: "Ok", data: list }), { status: 200, headers: { "Content-Type": "application/json" } });

@@ -677,3 +677,21 @@ html[data-theme="dark"] .notification-badge { color: var(--ink); }
 .vaccine-next-due { color: var(--ink); font-size: 13px; font-weight: 600; }
 .vaccine-form .link-button { justify-self: start; min-height: 44px; display: inline-flex; align-items: center; padding: 0; color: var(--primary); background: none; border: 0; font: inherit; font-size: 11px; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .vaccine-form-actions { display: flex; justify-content: flex-end; gap: 10px; }
+
+/* Vacunas section */
+.vaccine-list, .vaccine-history { display: grid; margin: 0; padding: 0; list-style: none; }
+.vaccine-item { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.vaccine-item:last-child { border-bottom: 0; }
+.vaccine-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.vaccine-history { margin-top: 4px; padding-left: 14px; border-left: 2px solid var(--line); }
+.vaccine-history .vaccine-row { padding: 10px 0; }
+.vaccine-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 0; }
+.vaccine-link { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; color: var(--primary); font-size: 12px; font-weight: 700; text-decoration: underline; }
+.vaccine-form-wrap { margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.vaccine-load-error { display: grid; justify-items: start; gap: 10px; }
+.pet-vaccines .button.compact { min-height: 44px; }
+.pet-vaccines .link-button { min-height: 44px; display: inline-flex; align-items: center; padding: 0; color: var(--primary); background: none; border: 0; font: inherit; font-size: 12px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+@media (max-width: 640px) {
+  .vaccine-row { flex-direction: column; align-items: stretch; }
+  .pet-vaccines .pet-tag-actions, .pet-vaccines .pet-tag-confirm { justify-content: flex-start; }
+}

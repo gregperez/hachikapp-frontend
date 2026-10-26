@@ -3,6 +3,7 @@
 import { PetAvatar } from "@/components/pet-avatar";
 import { PetScans } from "@/components/pet-scans";
 import { PetTags } from "@/components/pet-tags";
+import { PetVaccines } from "@/components/pet-vaccines";
 import { LoadingState, Modal, Notice, PageHeader } from "@/components/ui";
 import { api, dataOf, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
@@ -219,6 +220,7 @@ function PetDetail() {
       </div>
 
       <div className="pet-sections">
+        <PetVaccines petId={pet.id} species={pet.species} />
         <PetTags petId={pet.id} />
         <PetScans petId={pet.id} />
       </div>
