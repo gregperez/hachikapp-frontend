@@ -189,7 +189,7 @@ describe("VaccineForm", () => {
     await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(screen.queryByText("La vacuna quedó guardada, pero no pudimos subir el archivo. Inténtalo de nuevo desde Editar.")).toBeNull();
-    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: "vac-1" }), { uploadFailed: true });
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: "vac-1" }), { uploadFailed: true, uploadMessage: text });
   });
 
   it("reports uploadFailed false on success", async () => {

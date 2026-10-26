@@ -15,13 +15,18 @@ import {
 import { Notice } from "@/components/ui";
 import { FormEvent, useRef, useState } from "react";
 
+export type VaccineSavedResult = { uploadFailed: boolean; uploadMessage?: string };
+
 type Props = {
   petId: string;
   /** Pet species value ("dog", "cat" or anything else). */
   species: string;
   vaccine?: Vaccine;
-  /** Called after the vaccine is saved; `uploadFailed` is true when a photo or certificate upload failed. */
-  onSaved: (vaccine: Vaccine, result: { uploadFailed: boolean }) => void;
+  /**
+   * Called after the vaccine is saved; `uploadFailed` is true when a photo or certificate upload failed.
+   * `uploadMessage` carries the specific error (413/422) so the parent can show it after remounting the form.
+   */
+  onSaved: (vaccine: Vaccine, result: VaccineSavedResult) => void;
   onCancel: () => void;
   /** Resizes and strips the photo before upload; defaults to the pet photo pipeline. */
   preparePhoto?: (file: File) => Promise<Blob>;
@@ -217,7 +222,7 @@ export function VaccineForm({ petId, species, vaccine, onSaved, onCancel, prepar
     }
 
     let uploadFailed = false;
-    let uploadMessage = VACCINE_UPLOAD_FAILED_MESSAGE;
+    let uploadMessage: string | undefined;
     const uploads: Array<["photo" | "certificate", Blob & { name?: string }]> = [];
     if (photo) uploads.push(["photo", new File([photo], "foto.jpg", { type: photo.type || "image/jpeg" })]);
     if (certificate) uploads.push(["certificate", certificate]);
@@ -230,9 +235,9 @@ export function VaccineForm({ petId, species, vaccine, onSaved, onCancel, prepar
         if (caught instanceof ApiError && (caught.status === 413 || caught.status === 422)) uploadMessage = errorMessage(caught);
       }
     }
-    if (uploadFailed) setMessage(uploadMessage);
+    if (uploadFailed) setMessage(uploadMessage ?? VACCINE_UPLOAD_FAILED_MESSAGE);
     setSaving(false);
-    onSaved(result, { uploadFailed });
+    onSaved(result, uploadMessage ? { uploadFailed, uploadMessage } : { uploadFailed });
   }
 
   const field = (name: string, id: string) => ({

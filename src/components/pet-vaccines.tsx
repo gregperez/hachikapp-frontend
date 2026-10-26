@@ -1,7 +1,7 @@
 "use client";
 
 import { LoadingState, Notice } from "@/components/ui";
-import { VACCINE_UPLOAD_FAILED_MESSAGE, VaccineForm } from "@/components/vaccine-form";
+import { VACCINE_UPLOAD_FAILED_MESSAGE, VaccineForm, type VaccineSavedResult } from "@/components/vaccine-form";
 import { ApiError, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { Vaccine } from "@/lib/types";
@@ -101,11 +101,12 @@ export function PetVaccines({ petId, species, preparePhoto }: Props) {
     }
   }
 
-  function onSaved(vaccine: Vaccine, result: { uploadFailed: boolean }) {
+  function onSaved(vaccine: Vaccine, result: VaccineSavedResult) {
     // A failed upload reopens the saved dose in edit mode so the file can be retried right away.
     setForm(result.uploadFailed ? { mode: "edit", vaccine } : null);
     setDeleteError(null);
-    setBanner(result.uploadFailed ? VACCINE_UPLOAD_FAILED_MESSAGE : "");
+    // The form remounts in edit mode, so the specific upload error lives on in the banner.
+    setBanner(result.uploadFailed ? result.uploadMessage ?? VACCINE_UPLOAD_FAILED_MESSAGE : "");
     void load();
   }
 

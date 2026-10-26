@@ -142,6 +142,25 @@ describe("PetVaccines", () => {
     expect(banner).toHaveAttribute("role", "status");
   });
 
+  it("keeps the specific upload error in the banner after the form reopens in edit mode", async () => {
+    stub((c) => (c.url.endsWith("/photo")
+      ? new Response(JSON.stringify({ title: "Unprocessable", detail: "The file must be a PDF, JPEG or PNG", status: 422, errors: [{ field: "file", code: "format" }] }), { status: 422, headers: { "Content-Type": "application/problem+json" } })
+      : undefined));
+    const preparePhoto = vi.fn(async () => new Blob(["jpg"], { type: "image/jpeg" }));
+    render(<PetVaccines petId={PET} species="dog" preparePhoto={preparePhoto} />);
+    await screen.findByText(EMPTY);
+    await userEvent.click(screen.getByRole("button", { name: "Registrar vacuna" }));
+    fireEvent.change(screen.getByLabelText("Vacuna"), { target: { value: "Antirrábica" } });
+    await userEvent.upload(screen.getByLabelText("Foto"), new File(["x"], "v.png", { type: "image/png" }));
+    list = [vac()];
+    await userEvent.click(screen.getByRole("button", { name: /Guardar/ }));
+    const banner = await screen.findByText("El archivo debe ser PDF, JPEG o PNG.");
+    expect(banner).toHaveAttribute("role", "status");
+    await waitFor(() => expect(calls.filter((c) => c.method === "GET")).toHaveLength(2));
+    expect(screen.getByRole("button", { name: /Guardar/ })).toBeInTheDocument();
+    expect(screen.queryByText(VACCINE_UPLOAD_FAILED_MESSAGE)).toBeNull();
+  });
+
   it("reopens the saved dose in edit mode after a failed upload so it can be retried", async () => {
     let photoAttempts = 0;
     stub((c) => {
