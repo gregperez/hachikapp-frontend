@@ -249,6 +249,15 @@ describe("PetVaccines", () => {
     expect(screen.getAllByText(/Registrada por/)).toHaveLength(1);
   });
 
+  it("does not print an empty signer name on a signed dose", async () => {
+    list = [vac({ id: "signed", name: "Óctuple", locked: true, recordedByLabel: "" })];
+    stub();
+    render(<PetVaccines petId={PET} species="dog" />);
+    await screen.findByText("Óctuple");
+    expect(screen.queryByText(/undefined/)).toBeNull();
+    expect(screen.getByText("Registrada por un veterinario (verificada)")).toBeInTheDocument();
+  });
+
   it("shows a signed dose in the history without actions", async () => {
     list = [
       vac({ id: "new", appliedOn: "2026-02-01" }),

@@ -120,7 +120,7 @@ export function PetVaccines({ petId, species, preparePhoto }: Props) {
   }
 
   function signature(vaccine: Vaccine) {
-    return <span className="status-badge success"><i />Registrada por {vaccine.recordedByLabel} (verificada)</span>;
+    return <span className="status-badge success"><i />Registrada por {vaccine.recordedByLabel || "un veterinario"} (verificada)</span>;
   }
 
   function actions(vaccine: Vaccine) {

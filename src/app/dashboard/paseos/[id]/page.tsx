@@ -111,8 +111,8 @@ export default function WalkPage() {
                 <div key={contact.label} className="wide">
                   <dt>{contact.label}</dt>
                   {contact.name && <dd>{contact.name}</dd>}
-                  {contact.phones.map((phone) => (
-                    <dd key={phone}><a href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a></dd>
+                  {contact.phones.map((phone, index) => (
+                    <dd key={index}><a href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a></dd>
                   ))}
                 </div>
               ))}

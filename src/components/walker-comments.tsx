@@ -5,12 +5,13 @@ import { errorMessage } from "@/lib/api";
 import { listComments } from "@/lib/access";
 import { formatDateTime } from "@/lib/format";
 import type { Comment } from "@/lib/types";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Owner view: what walkers wrote about the pet, newest first (the API already returns them in that order). */
 export function WalkerComments({ petId }: { petId: string }) {
   const [comments, setComments] = useState<Comment[] | null>(null);
   const [error, setError] = useState("");
+  const scrolled = useRef(false);
 
   const load = useCallback(async () => {
     try {
@@ -26,6 +27,16 @@ export function WalkerComments({ petId }: { petId: string }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const loaded = comments !== null;
+  useEffect(() => {
+    if (!loaded || scrolled.current) return;
+    scrolled.current = true;
+    if (window.location.hash === "#comentarios") {
+      const node = document.getElementById("comentarios");
+      if (node && typeof node.scrollIntoView === "function") node.scrollIntoView();
+    }
+  }, [loaded]);
 
   if (!comments) return <section id="comentarios" className="panel"><LoadingState /></section>;
 

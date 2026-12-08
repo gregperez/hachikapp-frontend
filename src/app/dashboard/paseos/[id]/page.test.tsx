@@ -119,6 +119,21 @@ describe("WalkPage", () => {
     }
   });
 
+  it("renders a phone twice without a duplicate-key warning when phone and phoneAlt match", async () => {
+    petAnswer = () => json({ ...pet, owner: { fullName: "Ana Pérez", phone: "+56 9 1234 5678", phoneAlt: "+56 9 1234 5678" } });
+    const original = console.error;
+    const errors: string[] = [];
+    console.error = (...args: unknown[]) => { errors.push(args.map(String).join(" ")); };
+    try {
+      renderPage();
+      await screen.findByText("Ana Pérez");
+      expect(screen.getAllByRole("link", { name: "+56 9 1234 5678" })).toHaveLength(2);
+      expect(errors.filter((line) => /same key/i.test(line))).toEqual([]);
+    } finally {
+      console.error = original;
+    }
+  });
+
   it("shows a no-access state on 404", async () => {
     petAnswer = () => problem(404, "The requested resource was not found");
     renderPage();

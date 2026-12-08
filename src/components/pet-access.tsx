@@ -6,8 +6,9 @@ import { decideAccess, inviteWalker, listAccess, revokeAccess } from "@/lib/acce
 import { formatDate } from "@/lib/format";
 import type { AccessEntry } from "@/lib/types";
 import { Check, Send, UserMinus, X } from "lucide-react";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
+const SUSPENDED_TITLE = "No puedes aprobar a un veterinario suspendido. Puedes rechazar la solicitud.";
 const SUSPENDED_APPROVE = "Este veterinario está suspendido, por eso no puedes aprobar su solicitud. Puedes rechazarla.";
 
 function inviteError(caught: unknown): string {
@@ -27,6 +28,10 @@ function approveError(caught: unknown): string {
   return caught instanceof ApiError && caught.status === 409 ? SUSPENDED_APPROVE : errorMessage(caught);
 }
 
+function suspendedVet(entry: AccessEntry): boolean {
+  return entry.kind === "vet" && !entry.verified;
+}
+
 function kindLabel(entry: AccessEntry): string {
   return entry.kind === "vet" ? "Veterinario" : "Paseador";
 }
@@ -40,6 +45,7 @@ export function PetAccess({ petId }: { petId: string }) {
   const [email, setEmail] = useState("");
   const [inviting, setInviting] = useState(false);
   const [invite, setInvite] = useState<{ message: string; kind: "success" | "error" } | null>(null);
+  const scrolled = useRef(false);
 
   const load = useCallback(async () => {
     try {
@@ -55,6 +61,16 @@ export function PetAccess({ petId }: { petId: string }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const loaded = entries !== null;
+  useEffect(() => {
+    if (!loaded || scrolled.current) return;
+    scrolled.current = true;
+    if (window.location.hash === "#accesos") {
+      const node = document.getElementById("accesos");
+      if (node && typeof node.scrollIntoView === "function") node.scrollIntoView();
+    }
+  }, [loaded]);
 
   async function act(entry: AccessEntry, action: () => Promise<void>, describe: (caught: unknown) => string) {
     setBusy(true);
@@ -129,7 +145,7 @@ export function PetAccess({ petId }: { petId: string }) {
                     {errorFor(entry)}
                   </div>
                   <div className="pet-tag-actions">
-                    <button type="button" className="button primary compact" aria-label="Aprobar" disabled={busy} onClick={() => act(entry, () => decideAccess(entry.id, true), approveError)}><Check size={14} /> Aprobar</button>
+                    <button type="button" className="button primary compact" aria-label="Aprobar" disabled={busy || suspendedVet(entry)} title={suspendedVet(entry) ? SUSPENDED_TITLE : undefined} onClick={() => act(entry, () => decideAccess(entry.id, true), approveError)}><Check size={14} /> Aprobar</button>
                     <button type="button" className="button secondary compact" aria-label="Rechazar" disabled={busy} onClick={() => act(entry, () => decideAccess(entry.id, false), errorMessage)}><X size={14} /> Rechazar</button>
                   </div>
                 </li>

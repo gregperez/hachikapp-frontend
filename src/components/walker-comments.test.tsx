@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Comment } from "@/lib/types";
 import { WalkerComments } from "./walker-comments";
@@ -32,6 +32,42 @@ describe("WalkerComments", () => {
     expect(items[0]).toHaveTextContent("Pedro Paseos");
     expect(items[1]).toHaveTextContent("Se portó bien");
     expect(items[1]).toHaveTextContent("2026");
+  });
+
+  it("scrolls to the section once after loading when the url hash is #comentarios", async () => {
+    const original = HTMLElement.prototype.scrollIntoView;
+    const scrolled: Element[] = [];
+    const scroll = vi.fn(function (this: Element) { scrolled.push(this); });
+    HTMLElement.prototype.scrollIntoView = scroll;
+    const previous = window.location.hash;
+    window.location.hash = "#comentarios";
+    try {
+      stub([]);
+      render(<WalkerComments petId={PET} />);
+      await screen.findByText("Aún no hay comentarios de paseadores.");
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+      expect(scrolled[0]).toBe(document.getElementById("comentarios"));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(scroll).toHaveBeenCalledTimes(1);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+      window.location.hash = previous;
+    }
+  });
+
+  it("does not scroll without the #comentarios hash", async () => {
+    const original = HTMLElement.prototype.scrollIntoView;
+    const scroll = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scroll;
+    try {
+      stub([]);
+      render(<WalkerComments petId={PET} />);
+      await screen.findByText("Aún no hay comentarios de paseadores.");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(scroll).not.toHaveBeenCalled();
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
   });
 
   it("shows a load error", async () => {

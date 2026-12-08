@@ -85,13 +85,60 @@ describe("PetAccess", () => {
     expect(calls.find((c) => c.method === "POST")?.url).toBe("/api/backend/v1/access/p1/reject");
   });
 
-  it("explains a 409 when approving a suspended vet", async () => {
+  it("disables approving a suspended vet and explains why", async () => {
     list = [entry({ id: "p1", status: "pending", verified: false })];
+    stub();
+    render(<PetAccess petId={PET} />);
+    await screen.findByText("Dra. Vera Soto");
+    const approve = screen.getByRole("button", { name: "Aprobar" });
+    expect(approve).toBeDisabled();
+    expect(approve.getAttribute("title")).toMatch(/suspendido/);
+    expect(screen.getByRole("button", { name: "Rechazar" })).toBeEnabled();
+  });
+
+  it("explains a 409 when the vet was suspended after the list loaded", async () => {
+    list = [entry({ id: "p1", status: "pending", verified: true })];
     stub((c) => (c.url.endsWith("/approve") ? problem(409, "The vet is suspended; the request cannot be approved now") : undefined));
     render(<PetAccess petId={PET} />);
     await screen.findByText("Dra. Vera Soto");
     await userEvent.click(screen.getByRole("button", { name: "Aprobar" }));
     expect(await screen.findByText(/está suspendido/)).toBeInTheDocument();
+  });
+
+  it("scrolls to the section once after loading when the url hash is #accesos", async () => {
+    const original = HTMLElement.prototype.scrollIntoView;
+    const scrolled: Element[] = [];
+    const scroll = vi.fn(function (this: Element) { scrolled.push(this); });
+    HTMLElement.prototype.scrollIntoView = scroll;
+    const previous = window.location.hash;
+    window.location.hash = "#accesos";
+    try {
+      stub();
+      render(<PetAccess petId={PET} />);
+      await screen.findByText("Nadie más tiene acceso a esta ficha.");
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+      expect(scrolled[0]).toBe(document.getElementById("accesos"));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(scroll).toHaveBeenCalledTimes(1);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+      window.location.hash = previous;
+    }
+  });
+
+  it("does not scroll without the #accesos hash", async () => {
+    const original = HTMLElement.prototype.scrollIntoView;
+    const scroll = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scroll;
+    try {
+      stub();
+      render(<PetAccess petId={PET} />);
+      await screen.findByText("Nadie más tiene acceso a esta ficha.");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(scroll).not.toHaveBeenCalled();
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
   });
 
   it("revokes only after confirmation", async () => {
