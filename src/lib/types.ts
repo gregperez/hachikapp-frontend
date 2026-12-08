@@ -36,6 +36,8 @@ export type Role = {
   updatedAt?: string;
 };
 
+export type AccountType = "owner" | "vet" | "walker";
+
 export type User = {
   id: string;
   name: string;
@@ -44,6 +46,10 @@ export type User = {
   isAdmin: boolean;
   roles: Role[];
   permissions: Permission[];
+  /** Absent on older payloads: a user without accountType is an owner. */
+  accountType?: AccountType;
+  /** Only meaningful for vets: an admin verified the professional. */
+  verified?: boolean;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -285,6 +291,10 @@ export type NotificationPayload = {
   appliedOn?: string;
   place?: string;
   vetName?: string;
+  clinic?: string;
+  decision?: "approved" | "rejected" | "invited";
+  walkerName?: string;
+  comment?: string;
   device?: "ios" | "android" | "desktop" | "other";
   location?: ScanLocation;
   message?: { body: string; finderName?: string; finderPhone?: string };
@@ -293,7 +303,7 @@ export type NotificationPayload = {
 
 export type AppNotification = {
   id: string;
-  kind: "tag_scanned" | "location_shared" | "finder_message" | "phone_revealed" | "vaccine_due_soon" | "vaccine_due" | "vaccine_overdue";
+  kind: "tag_scanned" | "location_shared" | "finder_message" | "phone_revealed" | "vaccine_due_soon" | "vaccine_due" | "vaccine_overdue" | "access_requested" | "access_decided" | "walker_comment";
   petId: string;
   tagId?: string;
   vaccineId?: string;
@@ -340,5 +350,105 @@ export type VaccineInput = {
   nextDueOn?: string;
   vetName?: string;
   place?: string;
+  version?: number;
+};
+
+export type AccessKind = "vet" | "walker";
+export type AccessStatus = "pending" | "active";
+
+/** One row of a pet's "who has access" list (owner view). */
+export type AccessEntry = {
+  id: string;
+  kind: AccessKind;
+  status: AccessStatus;
+  name: string;
+  clinic?: string;
+  /** false on a vet means the vet is suspended. */
+  verified: boolean;
+  requestedAt: string;
+  decidedAt?: string;
+};
+
+/** A pet shared with the caller, as listed in "Mis pacientes" / "Mis paseos". chipNumber: vets only. */
+export type SharedPetSummary = {
+  id: string;
+  kind: AccessKind;
+  name: string;
+  species: PetSpecies;
+  photoUrl?: string;
+  chipNumber?: string;
+};
+
+export type SharedPetHealth = {
+  allergies: string[];
+  specialConditions: string[];
+  temperament: string;
+  /** Vets only. */
+  surgeries?: string[];
+};
+
+export type SharedPetOwner = {
+  fullName?: string;
+  /** Walkers only. */
+  phone?: string;
+  phoneAlt?: string;
+};
+
+/** A shared pet as a vet or walker sees it; every field beyond the basics depends on the viewer's kind. */
+export type SharedPet = {
+  id: string;
+  kind: AccessKind;
+  name: string;
+  species: PetSpecies;
+  photoUrl?: string;
+  breed?: string;
+  color?: string;
+  sex?: PetSex;
+  size?: PetSize;
+  distinctiveFeatures?: string;
+  birthDate?: string;
+  chipNumber?: string;
+  weightKg?: number;
+  health?: SharedPetHealth;
+  owner?: SharedPetOwner;
+  secondOwner?: PetSecondOwner;
+};
+
+/** A walker comment as the pet's owner sees it. */
+export type Comment = {
+  id: string;
+  walkerName: string;
+  body: string;
+  createdAt: string;
+};
+
+/** A vaccine dose as a vet sees it on a patient. */
+export type SharedVaccine = {
+  id: string;
+  name: string;
+  appliedOn: string;
+  periodKind: VaccinePeriodKind;
+  periodValue?: number;
+  nextDueOn?: string;
+  nextDueManual: boolean;
+  vetName?: string;
+  place?: string;
+  hasPhoto: boolean;
+  hasCertificate: boolean;
+  /** Signed doses cannot be changed except by the vet who signed them. */
+  locked: boolean;
+  recordedByLabel?: string;
+  signedByMe: boolean;
+  status: VaccineStatus;
+  version: number;
+};
+
+/** vetName and place are filled by the server from the vet's profile. */
+export type SharedVaccineInput = {
+  name: string;
+  appliedOn: string;
+  periodKind: VaccinePeriodKind;
+  periodValue?: number;
+  nextDueOn?: string;
   version?: number;
 };

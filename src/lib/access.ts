@@ -1,0 +1,103 @@
+import { api, dataOf } from "@/lib/api";
+import type {
+  AccessEntry,
+  ApiEnvelope,
+  Comment,
+  SharedPet,
+  SharedPetSummary,
+  SharedVaccine,
+  SharedVaccineInput,
+} from "@/lib/types";
+
+const id = encodeURIComponent;
+
+function post(body?: unknown): RequestInit {
+  return body === undefined ? { method: "POST" } : { method: "POST", body: JSON.stringify(body) };
+}
+
+// --- Owner: who has access to a pet ---
+
+export async function listAccess(petId: string): Promise<AccessEntry[]> {
+  return dataOf(await api<ApiEnvelope<AccessEntry[]>>(`v1/pets/${id(petId)}/access`));
+}
+
+/** Approves or rejects a vet's pending request. */
+export async function decideAccess(accessId: string, approve: boolean): Promise<void> {
+  await api<unknown>(`v1/access/${id(accessId)}/${approve ? "approve" : "reject"}`, post());
+}
+
+export async function revokeAccess(accessId: string): Promise<void> {
+  await api<unknown>(`v1/access/${id(accessId)}`, { method: "DELETE" });
+}
+
+export async function inviteWalker(petId: string, email: string): Promise<void> {
+  await api<unknown>(`v1/pets/${id(petId)}/access/walkers`, post({ email }));
+}
+
+export async function listComments(petId: string): Promise<Comment[]> {
+  return dataOf(await api<ApiEnvelope<Comment[]>>(`v1/pets/${id(petId)}/comments`));
+}
+
+// --- Vet: request access (the answer never reveals whether a pet matched) ---
+
+type RequestAck = { message: string };
+
+/** Returns the neutral acknowledgement message to show to the vet. */
+export async function requestByChip(chip: string): Promise<string> {
+  return dataOf(await api<ApiEnvelope<RequestAck>>("v1/access/requests/by-chip", post({ chip }))).message;
+}
+
+/** `code` is the tag code printed on the tag (the public profile does not expose the pet id). */
+export async function requestByTag(code: string): Promise<string> {
+  return dataOf(await api<ApiEnvelope<RequestAck>>("v1/access/requests/by-tag", post({ code }))).message;
+}
+
+// --- Vet and walker: shared pets ---
+
+export async function listShared(): Promise<SharedPetSummary[]> {
+  return dataOf(await api<ApiEnvelope<SharedPetSummary[]>>("v1/shared/pets"));
+}
+
+export async function getSharedPet(petId: string): Promise<SharedPet> {
+  return dataOf(await api<ApiEnvelope<SharedPet>>(`v1/shared/pets/${id(petId)}`));
+}
+
+export async function postComment(petId: string, body: string): Promise<void> {
+  await api<unknown>(`v1/shared/pets/${id(petId)}/comments`, post({ body }));
+}
+
+// --- Vet: vaccines of a shared pet ---
+
+function sharedVaccinesPath(petId: string): string {
+  return `v1/shared/pets/${id(petId)}/vaccines`;
+}
+
+export async function listSharedVaccines(petId: string): Promise<SharedVaccine[]> {
+  return dataOf(await api<ApiEnvelope<SharedVaccine[]>>(sharedVaccinesPath(petId)));
+}
+
+export async function createSharedVaccine(petId: string, input: SharedVaccineInput): Promise<SharedVaccine> {
+  return dataOf(await api<ApiEnvelope<SharedVaccine>>(sharedVaccinesPath(petId), post(input)));
+}
+
+export async function updateSharedVaccine(petId: string, vaccineId: string, input: SharedVaccineInput): Promise<SharedVaccine> {
+  return dataOf(
+    await api<ApiEnvelope<SharedVaccine>>(`${sharedVaccinesPath(petId)}/${id(vaccineId)}`, { method: "PUT", body: JSON.stringify(input) }),
+  );
+}
+
+export async function deleteSharedVaccine(petId: string, vaccineId: string): Promise<void> {
+  await api<unknown>(`${sharedVaccinesPath(petId)}/${id(vaccineId)}`, { method: "DELETE" });
+}
+
+// --- Accounts ---
+
+/** Public: a walker sets the password of the account created by the owner's invitation. */
+export async function acceptInvitation(token: string, password: string): Promise<void> {
+  await api<unknown>("v1/invitations/accept", post({ token, password }));
+}
+
+/** Admin: verify or suspend a vet (only vet accounts can be verified). */
+export async function setVerification(userId: string, verified: boolean): Promise<void> {
+  await api<unknown>(`v1/users/${id(userId)}/verification`, { method: "PUT", body: JSON.stringify({ verified }) });
+}
