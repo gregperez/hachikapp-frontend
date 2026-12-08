@@ -702,3 +702,14 @@ html[data-theme="dark"] .notification-badge { color: var(--ink); }
 .pet-access-invite { display: grid; gap: 8px; justify-items: start; margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--line); }
 .pet-access-invite h3 { margin-top: 12px; }
 .pet-access-invite input { width: 100%; max-width: 360px; }
+
+.walk-comment { display: grid; gap: 8px; justify-items: start; }
+.walk-comment label { font-size: 11px; font-weight: 700; }
+.walk-comment textarea { width: 100%; }
+.walk-comment .public-counter { justify-self: end; }
+
+.invitation { display: grid; gap: 12px; }
+.invitation h1, .public-notice h1 { margin: 0; color: var(--primary-ink); font-size: 22px; }
+.invitation > p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.invitation .public-form { gap: 10px; }
+.invitation-done-icon { justify-self: center; color: var(--green); }
