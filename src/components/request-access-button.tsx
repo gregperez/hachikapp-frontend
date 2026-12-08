@@ -1,7 +1,7 @@
 "use client";
 
-import { api, ApiError, dataOf } from "@/lib/api";
-import { requestByTag } from "@/lib/access";
+import { api, ApiError, dataOf, errorMessage } from "@/lib/api";
+import { requestByTag, requestNotSent } from "@/lib/access";
 import type { ApiEnvelope, User } from "@/lib/types";
 import { useEffect, useState } from "react";
 
@@ -17,6 +17,7 @@ export function RequestAccessButton({ code }: { code: string }) {
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -37,6 +38,7 @@ export function RequestAccessButton({ code }: { code: string }) {
     if (sending || done) return;
     setSending(true);
     setMessage("");
+    setError("");
     try {
       await requestByTag(code);
       setDone(true);
@@ -44,8 +46,11 @@ export function RequestAccessButton({ code }: { code: string }) {
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 429) {
         setMessage(TOO_MANY);
+      } else if (requestNotSent(caught)) {
+        // Nothing was sent (network, 5xx, 401, 403): say so instead of pretending it worked.
+        setError(errorMessage(caught));
       } else {
-        // Same answer whatever happened, so the outcome never reveals whether a pet matched.
+        // Same answer for 404/409 and the like, so the outcome never reveals whether a pet matched.
         setDone(true);
         setMessage(NEUTRAL);
       }
@@ -60,6 +65,7 @@ export function RequestAccessButton({ code }: { code: string }) {
         Solicitar acceso
       </button>
       {message && <p className="public-note" role="status">{message}</p>}
+      {error && <p className="public-error" role="alert">{error}</p>}
     </section>
   );
 }

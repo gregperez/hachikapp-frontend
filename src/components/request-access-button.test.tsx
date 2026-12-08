@@ -63,11 +63,28 @@ describe("RequestAccessButton", () => {
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });
 
-  it.each([404, 500])("shows the same neutral message on %i", async (status) => {
+  it.each([404, 409])("shows the same neutral message on %i", async (status) => {
     stub(account("vet", true), () => reply(status));
     render(<RequestAccessButton code={CODE} />);
     await userEvent.click(await screen.findByRole("button", { name: "Solicitar acceso" }));
     expect(await screen.findByText(NEUTRAL)).toBeInTheDocument();
+  });
+
+  const problem = (status: number, detail: string) => () =>
+    new Response(JSON.stringify({ status, detail }), { status, headers: { "Content-Type": "application/problem+json" } });
+
+  it.each([
+    ["a network error", () => { throw new TypeError("Failed to fetch"); }, "Failed to fetch"],
+    ["500", problem(500, "boom"), "boom"],
+    ["401", problem(401, "Authentication required"), "Authentication required"],
+    ["403", problem(403, "You do not have permission to perform this action"), "No tienes permiso para realizar esta acción."],
+  ])("reports %s as an error, not as sent, and keeps the button usable", async (_label, post, text) => {
+    stub(account("vet", true), post as () => Response);
+    render(<RequestAccessButton code={CODE} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Solicitar acceso" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(text);
+    expect(screen.queryByText(NEUTRAL)).toBeNull();
+    expect(screen.getByRole("button", { name: "Solicitar acceso" })).toBeEnabled();
   });
 
   it("answers 429 with a retry message and keeps the button usable", async () => {

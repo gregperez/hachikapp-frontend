@@ -113,13 +113,26 @@ describe("PatientsPage", () => {
   it.each([
     ["404", () => problem(404, "The requested resource was not found")],
     ["409", () => problem(409, "The resource already exists or conflicts with current state")],
-    ["500", () => problem(500, "boom")],
   ])("shows the same message when the request answers %s", async (_label, answer) => {
     chipAnswer = answer;
     renderPage();
     await requestChip("900123456789012");
     expect(await screen.findByText(ACK)).toBeInTheDocument();
     expect(screen.queryByText(/No encontramos/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a network error", () => { throw new TypeError("Failed to fetch"); }, "Failed to fetch"],
+    ["500", () => problem(500, "boom"), "boom"],
+    ["401", () => problem(401, "Authentication required"), "Authentication required"],
+    ["403", () => problem(403, "You do not have permission to perform this action"), "No tienes permiso para realizar esta acción."],
+  ])("reports %s as an error instead of the acknowledgement", async (_label, answer, text) => {
+    chipAnswer = answer as () => Response;
+    renderPage();
+    await requestChip("900123456789012");
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(ACK)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Número de microchip")).toHaveValue("900123456789012");
   });
 
   it("shows the rate-limit message on 429", async () => {

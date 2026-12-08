@@ -3,7 +3,7 @@
 import { PetAvatar } from "@/components/pet-avatar";
 import { useSession } from "@/components/session-provider";
 import { LoadingState, Notice, PageHeader } from "@/components/ui";
-import { listShared, requestByChip } from "@/lib/access";
+import { listShared, requestByChip, requestNotSent } from "@/lib/access";
 import { ApiError, errorMessage } from "@/lib/api";
 import { sanitizeChipInput, speciesLabel } from "@/lib/pets";
 import type { SharedPetSummary } from "@/lib/types";
@@ -102,8 +102,9 @@ function ChipRequest() {
       setResult({ message: REQUEST_ACK, kind: "success" });
       setChip("");
     } catch (caught) {
-      // Only the rate limit is reported; any other answer gets the same text as a success, so nothing leaks.
+      // Rate limit and "not sent" failures are reported; any other answer gets the same text as a success, so nothing leaks.
       if (caught instanceof ApiError && caught.status === 429) setResult({ message: TOO_MANY, kind: "error" });
+      else if (requestNotSent(caught)) setResult({ message: errorMessage(caught), kind: "error" });
       else setResult({ message: REQUEST_ACK, kind: "success" });
     } finally {
       setSending(false);

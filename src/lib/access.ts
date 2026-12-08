@@ -1,5 +1,5 @@
 import { useSession } from "@/components/session-provider";
-import { api, dataOf } from "@/lib/api";
+import { api, ApiError, dataOf } from "@/lib/api";
 import type {
   AccessEntry,
   AccountType,
@@ -47,6 +47,17 @@ export async function listComments(petId: string): Promise<Comment[]> {
 // --- Vet: request access (the answer never reveals whether a pet matched) ---
 
 type RequestAck = { message: string };
+
+/**
+ * True when an access request most likely never reached the backend or was
+ * refused for reasons unrelated to the pet (network, 5xx, 401, 403). Those are
+ * reported as errors; every other answer gets the neutral acknowledgement so
+ * the outcome never reveals whether a pet matched.
+ */
+export function requestNotSent(caught: unknown): boolean {
+  if (!(caught instanceof ApiError)) return true;
+  return caught.status === 0 || caught.status >= 500 || caught.status === 401 || caught.status === 403;
+}
 
 /** Returns the neutral acknowledgement message to show to the vet. */
 export async function requestByChip(chip: string): Promise<string> {
