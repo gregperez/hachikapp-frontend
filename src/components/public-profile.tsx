@@ -13,6 +13,7 @@ import {
   telHref,
   type PublicTagResult,
 } from "@/lib/tags";
+import { RequestAccessButton } from "@/components/request-access-button";
 import type { PublicContact, PublicProfile, ScanReceipt } from "@/lib/types";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
@@ -452,6 +453,8 @@ function ActiveProfile({ code, profile, geoFallbackMs }: { code: string; profile
           )}
         </section>
       )}
+
+      <RequestAccessButton code={code} />
     </article>
   );
 }
