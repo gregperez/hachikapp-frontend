@@ -48,6 +48,7 @@ export function errorMessage(error: unknown): string {
     if (error.problem?.code === "VALIDATION_ERROR" && /password/i.test(error.problem.detail || "")) {
       return "La contraseña no cumple la política vigente. Revisa los requisitos indicados.";
     }
+    if (error.problem?.code === "VACCINE_LOCKED") return "Esta dosis fue registrada por un veterinario y no se puede modificar.";
     const translations: Record<string, string> = {
       "Invalid credentials": "Las credenciales no son válidas.",
       "You do not have permission to perform this action": "No tienes permiso para realizar esta acción.",

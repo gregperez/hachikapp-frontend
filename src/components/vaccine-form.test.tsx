@@ -9,7 +9,7 @@ const PET = "2f1c5a0e-6a43-4f8e-9a51-0c2f3f9b7d11";
 function saved(over: Partial<Vaccine> = {}): Vaccine {
   return {
     id: "vac-1", petId: PET, name: "Antirrábica", appliedOn: "2026-01-31", periodKind: "yearly", nextDueOn: "2027-01-31",
-    nextDueManual: false, hasPhoto: false, hasCertificate: false, status: "up_to_date", version: 3,
+    nextDueManual: false, hasPhoto: false, hasCertificate: false, status: "up_to_date", locked: false, version: 3,
     createdAt: "2026-01-31T10:00:00Z", updatedAt: "2026-01-31T10:00:00Z", ...over,
   };
 }

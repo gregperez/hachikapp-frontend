@@ -1,10 +1,12 @@
 "use client";
 
+import { PetAccess } from "@/components/pet-access";
 import { PetAvatar } from "@/components/pet-avatar";
 import { PetScans } from "@/components/pet-scans";
 import { PetTags } from "@/components/pet-tags";
 import { PetVaccines } from "@/components/pet-vaccines";
 import { LoadingState, Modal, Notice, PageHeader } from "@/components/ui";
+import { WalkerComments } from "@/components/walker-comments";
 import { api, dataOf, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import {
@@ -223,6 +225,8 @@ function PetDetail() {
         <PetTags petId={pet.id} />
         <PetScans petId={pet.id} />
         <PetVaccines petId={pet.id} species={pet.species} />
+        <PetAccess petId={pet.id} />
+        <WalkerComments petId={pet.id} />
       </div>
 
       <Modal open={confirmDelete} title={`¿Eliminar la ficha de ${pet.name}?`} description="Se borrarán sus datos y su foto. Esta acción no se puede deshacer." onClose={() => setConfirmDelete(false)}>

@@ -697,3 +697,8 @@ html[data-theme="dark"] .notification-badge { color: var(--ink); }
   .vaccine-row { flex-direction: column; align-items: stretch; }
   .pet-vaccines .pet-tag-actions, .pet-vaccines .pet-tag-confirm { justify-content: flex-start; }
 }
+
+.pet-access h3 { margin: 16px 0 8px; font-size: 13px; }
+.pet-access-invite { display: grid; gap: 8px; justify-items: start; margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--line); }
+.pet-access-invite h3 { margin-top: 12px; }
+.pet-access-invite input { width: 100%; max-width: 360px; }

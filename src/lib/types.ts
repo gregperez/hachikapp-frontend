@@ -337,6 +337,10 @@ export type Vaccine = {
   hasPhoto: boolean;
   hasCertificate: boolean;
   status: VaccineStatus;
+  /** true for a dose signed by a vet: the owner cannot edit or delete it. */
+  locked: boolean;
+  /** Signature copied when the vet signed the dose (only on locked doses). */
+  recordedByLabel?: string;
   version: number;
   createdAt: string;
   updatedAt: string;

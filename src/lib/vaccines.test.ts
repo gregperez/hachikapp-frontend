@@ -22,7 +22,7 @@ const PET = "p-1";
 function vaccine(overrides: Partial<Vaccine> = {}): Vaccine {
   return {
     id: "v1", petId: PET, name: "Antirrábica", appliedOn: "2026-01-10", periodKind: "yearly",
-    nextDueOn: "2027-01-10", nextDueManual: false, hasPhoto: false, hasCertificate: false,
+    nextDueOn: "2027-01-10", nextDueManual: false, hasPhoto: false, hasCertificate: false, locked: false,
     status: "up_to_date", version: 1, createdAt: "2026-01-10T10:00:00Z", updatedAt: "2026-01-10T10:00:00Z",
     ...overrides,
   };
