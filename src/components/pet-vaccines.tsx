@@ -12,7 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 type FormState = { mode: "create" } | { mode: "edit"; vaccine: Vaccine } | null;
 
 /** Tone follows the same client-side label the badge shows, so text and colour never disagree. */
-function badgeTone(label: string): string {
+export function badgeTone(label: string): string {
   if (label.startsWith("Vencida")) return "danger";
   if (label.startsWith("Vence")) return "warning";
   if (label === "Al día") return "success";
@@ -119,7 +119,13 @@ export function PetVaccines({ petId, species, preparePhoto }: Props) {
     });
   }
 
+  function signature(vaccine: Vaccine) {
+    return <span className="status-badge success"><i />Registrada por {vaccine.recordedByLabel || "un veterinario"} (verificada)</span>;
+  }
+
   function actions(vaccine: Vaccine) {
+    // A dose signed by a vet is read-only for the owner: no edit, delete or file replacement.
+    if (vaccine.locked) return null;
     if (confirmId === vaccine.id) {
       return (
         <div className="pet-tag-confirm" role="group" aria-label={`Confirmar eliminación de ${vaccine.name}`}>
@@ -211,6 +217,7 @@ export function PetVaccines({ petId, species, preparePhoto }: Props) {
                       <span>Aplicada el {formatDate(`${latest.appliedOn}T12:00:00`)}</span>
                       {latest.nextDueOn && <span>Próxima: {formatDate(`${latest.nextDueOn}T12:00:00`)}</span>}
                     </p>
+                    {latest.locked && <p>{signature(latest)}</p>}
                     {meta(latest) && <p>{meta(latest)}</p>}
                     {fileLinks(latest, true)}
                   </div>
@@ -226,7 +233,7 @@ export function PetVaccines({ petId, species, preparePhoto }: Props) {
                         {history.map((dose) => (
                           <li key={dose.id} className="vaccine-row">
                             <div className="pet-tag-main">
-                              <p><span>{formatDate(`${dose.appliedOn}T12:00:00`)}</span>{meta(dose) && <span>{meta(dose)}</span>}</p>
+                              <p><span>{formatDate(`${dose.appliedOn}T12:00:00`)}</span>{meta(dose) && <span>{meta(dose)}</span>}{dose.locked && signature(dose)}</p>
                               {fileLinks(dose, false)}
                             </div>
                             {actions(dose)}

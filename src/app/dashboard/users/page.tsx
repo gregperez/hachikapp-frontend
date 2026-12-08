@@ -2,10 +2,11 @@
 
 import { LoadingState, Modal, Notice, PageHeader, StatusBadge } from "@/components/ui";
 import { PasswordPolicy, visiblePasswordChecks } from "@/components/password-policy";
+import { setVerification } from "@/lib/access";
 import { api, dataOf, errorMessage } from "@/lib/api";
 import { formatDate, initials } from "@/lib/format";
 import type { ApiEnvelope, CursorPage, Role, User } from "@/lib/types";
-import { ChevronLeft, ChevronRight, Eye, EyeOff, MoreHorizontal, Plus, Search, ShieldCheck, UserCog, Users } from "lucide-react";
+import { BadgeCheck, ChevronLeft, ChevronRight, Eye, EyeOff, MoreHorizontal, Plus, Search, ShieldCheck, UserCog, Users } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 const PAGE_SIZE = 10;
@@ -67,6 +68,17 @@ export default function UsersPage() {
     try {
       await api(path, { method: "PUT", body: JSON.stringify(body) });
       setNotice({ message: success, kind: "success" });
+      await loadUsers();
+    } catch (caught) {
+      setNotice({ message: errorMessage(caught), kind: "error" });
+    }
+  }
+
+  async function toggleVerification(user: User) {
+    const verify = !user.verified;
+    try {
+      await setVerification(user.id, verify);
+      setNotice({ message: verify ? "Veterinario verificado." : "Veterinario suspendido.", kind: "success" });
       await loadUsers();
     } catch (caught) {
       setNotice({ message: errorMessage(caught), kind: "error" });
@@ -140,10 +152,11 @@ export default function UsersPage() {
                 {filtered.map((user) => (
                   <tr key={user.id}>
                     <td><div className="user-cell"><span className="avatar">{initials(user.name)}</span><span><strong>{user.name}</strong><small>{user.email}</small></span></div></td>
-                    <td><div className="role-tags">{user.isAdmin && <span className="role-tag admin">Admin</span>}{(user.roles || []).slice(0, 2).map((role) => <span className="role-tag" key={role.id}>{role.name}</span>)}{user.roles?.length > 2 && <span className="role-tag">+{user.roles.length - 2}</span>}</div></td>
-                    <td><StatusBadge active={user.active} /></td>
+                    <td><div className="role-tags">{user.isAdmin && <span className="role-tag admin">Admin</span>}{user.accountType === "vet" && <span className="role-tag">Veterinario</span>}{user.accountType === "walker" && <span className="role-tag">Paseador</span>}{(user.roles || []).slice(0, 2).map((role) => <span className="role-tag" key={role.id}>{role.name}</span>)}{user.roles?.length > 2 && <span className="role-tag">+{user.roles.length - 2}</span>}</div></td>
+                    <td><StatusBadge active={user.active} />{user.accountType === "vet" && <StatusBadge active={Boolean(user.verified)} on="Verificado" off="Sin verificar" />}</td>
                     <td className="muted-cell">{formatDate(user.createdAt)}</td>
                     <td><div className="row-actions">
+                      {user.accountType === "vet" && <button className="icon-button bordered" title={user.verified ? "Suspender veterinario" : "Verificar veterinario"} onClick={() => void toggleVerification(user)}><BadgeCheck size={17} /></button>}
                       <button className="icon-button bordered" title="Gestionar roles" onClick={() => void openRoles(user)}><ShieldCheck size={17} /></button>
                       <button className="icon-button bordered" title={user.isAdmin ? "Quitar administrador" : "Hacer administrador"} onClick={() => void mutateUser(`v1/users/${user.id}/admin`, { isAdmin: !user.isAdmin }, "Privilegios actualizados.")}><UserCog size={17} /></button>
                       <button className="icon-button bordered" title={user.active ? "Desactivar" : "Activar"} onClick={() => void mutateUser(`v1/users/${user.id}/change-status`, { active: !user.active }, `Usuario ${user.active ? "desactivado" : "activado"}.`)}><MoreHorizontal size={18} /></button>
@@ -192,6 +205,9 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [accountType, setAccountType] = useState<"owner" | "vet">("owner");
+  const [professionalName, setProfessionalName] = useState("");
+  const [clinic, setClinic] = useState("");
 
   useEffect(() => {
     if (!open) return;
@@ -199,6 +215,9 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
     setEmail("");
     setPassword("");
     setShowPassword(false);
+    setAccountType("owner");
+    setProfessionalName("");
+    setClinic("");
     setError("");
   }, [open]);
 
@@ -211,7 +230,7 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
     setSubmitting(true);
     setError("");
     try {
-      await api("v1/users", { method: "POST", body: JSON.stringify({ name, email, password }) });
+      await api("v1/users", { method: "POST", body: JSON.stringify(accountType === "vet" ? { name, email, password, accountType, professionalName, clinic } : { name, email, password }) });
       onCreated();
     } catch (caught) {
       setError(errorMessage(caught));
@@ -228,6 +247,18 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
           <label>Nombre completo<input name="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Ej. Paula Reyes" required /></label>
           <label>Correo electrónico<input name="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="paula@empresa.com" required /></label>
         </div>
+        <label>Tipo de cuenta
+          <select name="accountType" value={accountType} onChange={(event) => setAccountType(event.target.value as "owner" | "vet")}>
+            <option value="owner">Dueño de mascota</option>
+            <option value="vet">Veterinario</option>
+          </select>
+        </label>
+        {accountType === "vet" && (
+          <div className="form-grid two-columns">
+            <label>Nombre profesional<input name="professionalName" value={professionalName} onChange={(event) => setProfessionalName(event.target.value)} maxLength={120} placeholder="Ej. Dra. Paula Reyes" required /></label>
+            <label>Clínica<input name="clinic" value={clinic} onChange={(event) => setClinic(event.target.value)} maxLength={120} placeholder="Ej. Clínica Huellas" required /></label>
+          </div>
+        )}
         <label>
           Contraseña temporal
           <span className="password-field">

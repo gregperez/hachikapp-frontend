@@ -38,7 +38,7 @@ const pet = {
 const realFetch = globalThis.fetch;
 
 function respond(url: string) {
-  const list = url.includes("/tags") || url.includes("/vaccines") || url.includes("/scans")
+  const list = url.includes("/tags") || url.includes("/vaccines") || url.includes("/scans") || url.includes("/access") || url.includes("/comments")
     ? (url.includes("/scans") ? { data: [], limit: 10, hasNext: false } : [])
     : pet;
   return new Response(JSON.stringify({ status: 200, message: "Ok", data: list }), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -68,6 +68,10 @@ describe("PetDetailPage", () => {
     expect(await screen.findByText("¡Listo! La placa quedó vinculada.")).toBeInTheDocument();
     expect(await screen.findByText("Últimos escaneos")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Placas" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Quién tiene acceso" })).toBeInTheDocument();
+    expect(document.getElementById("accesos")).not.toBeNull();
+    expect(await screen.findByText("Aún no hay comentarios de paseadores.")).toBeInTheDocument();
+    expect(document.getElementById("comentarios")).not.toBeNull();
     await waitFor(() => expect(nav.replaced).toEqual([`/dashboard/pets/${PET_ID}`]));
   });
 });

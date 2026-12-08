@@ -64,7 +64,7 @@ function plural(count: number): string {
 }
 
 /** `today` is a "YYYY-MM-DD" string (default: today in Santiago) or a Date. */
-export function vaccineStatusLabel(v: Vaccine, today: string | Date = todayInSantiago()): string {
+export function vaccineStatusLabel(v: Pick<Vaccine, "status" | "nextDueOn">, today: string | Date = todayInSantiago()): string {
   if (v.status === "superseded") return "";
   if (v.status === "single") return "Dosis única";
   if (!v.nextDueOn) return "Al día";

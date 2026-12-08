@@ -8,7 +8,8 @@ const nav = vi.hoisted(() => {
     params: { code: "K7M2Q9XR40" } as { code: string },
     search: new URLSearchParams(""),
     pushed: [] as string[],
-    router: { push: (href: string) => { state.pushed.push(href); }, replace: () => {}, refresh: () => {}, back: () => {} },
+    replaced: [] as string[],
+    router: { push: (href: string) => { state.pushed.push(href); }, replace: (href: string) => { state.replaced.push(href); }, refresh: () => {}, back: () => {} },
   };
   // Also exposed globally so the suite can run where vi.mock is unavailable; harmless under vitest.
   (globalThis as { __nav?: unknown }).__nav = state;
@@ -36,6 +37,7 @@ describe("ActivateTagPage", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     nav.pushed.length = 0;
+    nav.replaced.length = 0;
     nav.params = { code: "K7M2Q9XR40" };
   });
 
@@ -80,6 +82,43 @@ describe("ActivateTagPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Vincular placa" }));
     expect(await screen.findByText("Esta placa ya está vinculada")).toBeInTheDocument();
     expect(nav.pushed).toEqual([]);
+  });
+
+  it.each([
+    ["vet", "/dashboard/pacientes"],
+    ["walker", "/dashboard/paseos"],
+  ])("sends a %s to their home without loading pets", async (accountType, home) => {
+    const fetchMock = vi.fn(async (url: string) =>
+      String(url).endsWith("/v1/users/me")
+        ? json(200, { status: 200, message: "Ok", data: { id: "u1", name: "N", accountType } })
+        : json(200, { status: 200, message: "Ok", data: [pet] }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ActivateTagPage />);
+    await waitFor(() => expect(nav.replaced).toEqual([home]));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual(["/api/backend/v1/users/me"]);
+    expect(screen.queryByRole("button", { name: "Vincular placa" })).toBeNull();
+  });
+
+  it("lets an owner through after checking the account", async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      String(url).endsWith("/v1/users/me")
+        ? json(200, { status: 200, message: "Ok", data: { id: "u1", name: "N", accountType: "owner" } })
+        : json(200, { status: 200, message: "Ok", data: [pet] }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ActivateTagPage />);
+    expect(await screen.findByRole("button", { name: "Vincular placa" })).toBeInTheDocument();
+    expect(nav.replaced).toEqual([]);
+  });
+
+  it("fails open when the account cannot be read", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      String(url).endsWith("/v1/users/me")
+        ? json(401, { title: "Unauthorized", status: 401 }, "application/problem+json")
+        : json(200, { status: 200, message: "Ok", data: [pet] })));
+    render(<ActivateTagPage />);
+    expect(await screen.findByRole("button", { name: "Vincular placa" })).toBeInTheDocument();
+    expect(nav.replaced).toEqual([]);
   });
 
   it("rejects an invalid code without calling the API", async () => {

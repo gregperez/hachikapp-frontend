@@ -2,6 +2,7 @@
 
 import { LoadingState, PageHeader, StatusBadge } from "@/components/ui";
 import { useSession } from "@/components/session-provider";
+import { useOwnerOnly } from "@/lib/access";
 import { api, dataOf } from "@/lib/api";
 import { formatDate, initials } from "@/lib/format";
 import type { ApiEnvelope, CursorPage, Role, User } from "@/lib/types";
@@ -9,7 +10,12 @@ import { ArrowRight, CheckCircle2, Clock3, ShieldCheck, Sparkles, UserCheck, Use
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+/** Vets and walkers start on their own page (spec section 8); only owners see this overview. */
 export default function DashboardPage() {
+  return useOwnerOnly() ? <Overview /> : <LoadingState />;
+}
+
+function Overview() {
   const { user } = useSession();
   const [users, setUsers] = useState<User[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);

@@ -148,3 +148,37 @@ describe("vaccine notifications", () => {
     expect(notificationHref(notification("tag_scanned"))).toBe(`/dashboard/pets/${notification("tag_scanned").petId}`);
   });
 });
+
+describe("access and walker notifications", () => {
+  const make = (kind: AppNotification["kind"], payload: Partial<AppNotification["payload"]>): AppNotification => ({
+    id: "n3", kind, petId: "pet-1", payload: { petName: "Hachi", ...payload }, createdAt: "2026-12-08T12:00:00Z",
+  });
+
+  it("describes an access request and links to the pet's access section", () => {
+    const n = make("access_requested", { vetName: "Dra. Soto", clinic: "Clínica Sur" });
+    expect(notificationText(n)).toEqual({ title: "Dra. Soto pidió acceso a la ficha de Hachi", body: "Clínica Sur" });
+    expect(notificationHref(n)).toBe("/dashboard/pets/pet-1#accesos");
+  });
+
+  it("describes each access decision", () => {
+    const decided = (decision: string, extra: Partial<AppNotification["payload"]> = {}) =>
+      notificationText(make("access_decided", { decision: decision as never, ...extra }));
+    expect(decided("approved", { vetName: "Dra. Soto" }).title).toBe("Hachi: el dueño aprobó tu acceso");
+    expect(decided("rejected").title).toBe("Hachi: el dueño rechazó tu solicitud de acceso");
+    expect(decided("invited").title).toBe("Te invitaron a pasear a Hachi");
+  });
+
+  it("links access decisions to the role's own area", () => {
+    expect(notificationHref(make("access_decided", { decision: "invited" }))).toBe("/dashboard/paseos");
+    expect(notificationHref(make("access_decided", { decision: "approved" }))).toBe("/dashboard/pacientes");
+    expect(notificationHref(make("access_decided", { decision: "rejected" }))).toBe("/dashboard/pacientes");
+  });
+
+  it("shows the walker comment, truncated, and links to the pet", () => {
+    const n = make("walker_comment", { walkerName: "Walter", comment: "x".repeat(200) });
+    const text = notificationText(n);
+    expect(text.title).toBe("Walter dejó un comentario sobre Hachi");
+    expect(text.body).toBe(`${"x".repeat(140)}…`);
+    expect(notificationHref(n)).toBe("/dashboard/pets/pet-1#comentarios");
+  });
+});

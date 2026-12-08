@@ -1,11 +1,13 @@
 import { canAccess, isFeatureEnabled } from "@/lib/permissions";
-import { ENTITY_IDS, type PermissionRequirement, type User } from "@/lib/types";
+import { ENTITY_IDS, type AccountType, type PermissionRequirement, type User } from "@/lib/types";
 import {
   Bell,
   Bot,
   ClipboardList,
   LayoutDashboard,
   PawPrint,
+  Footprints,
+  Stethoscope,
   Plug,
   Settings2,
   Tag,
@@ -22,6 +24,8 @@ type NavItemBase = {
   icon: LucideIcon;
   requiredPermission?: PermissionRequirement;
   adminOnly?: boolean;
+  /** Account types that see the item; omitted means every type. A user without accountType is an owner. */
+  accountTypes?: AccountType[];
   featureFlag?: string;
   badge?: string;
 };
@@ -62,6 +66,23 @@ export const NAV_SECTIONS: NavSection[] = [
         href: "/dashboard/pets",
         label: "Mis mascotas",
         icon: PawPrint,
+        accountTypes: ["owner"],
+      },
+      {
+        id: "patients",
+        kind: "link",
+        href: "/dashboard/pacientes",
+        label: "Mis pacientes",
+        icon: Stethoscope,
+        accountTypes: ["vet"],
+      },
+      {
+        id: "walks",
+        kind: "link",
+        href: "/dashboard/paseos",
+        label: "Mis paseos",
+        icon: Footprints,
+        accountTypes: ["walker"],
       },
       {
         id: "notifications",
@@ -144,6 +165,7 @@ export const NAV_SECTIONS: NavSection[] = [
 
 export function canSeeNavItem(user: User | null | undefined, item: NavItem): boolean {
   if (!isFeatureEnabled(item.featureFlag)) return false;
+  if (item.accountTypes && !item.accountTypes.includes(user?.accountType ?? "owner")) return false;
   if (item.adminOnly && !user?.isAdmin) return false;
   return canAccess(user, item.requiredPermission);
 }

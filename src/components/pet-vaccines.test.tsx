@@ -11,7 +11,7 @@ const PET = "2f1c5a0e-6a43-4f8e-9a51-0c2f3f9b7d11";
 function vac(over: Partial<Vaccine> = {}): Vaccine {
   return {
     id: "v1", petId: PET, name: "Antirrábica", appliedOn: "2026-01-31", periodKind: "yearly", nextDueOn: "2099-01-31",
-    nextDueManual: false, hasPhoto: false, hasCertificate: false, status: "up_to_date", version: 1,
+    nextDueManual: false, hasPhoto: false, hasCertificate: false, status: "up_to_date", locked: false, version: 1,
     createdAt: "2026-01-31T10:00:00Z", updatedAt: "2026-01-31T10:00:00Z", ...over,
   };
 }
@@ -230,6 +230,55 @@ describe("PetVaccines", () => {
     const group = screen.getByRole("group", { name: /Confirmar eliminación/ });
     await userEvent.click(within(group).getByRole("button", { name: "Eliminar" }));
     expect(await screen.findByText(EMPTY)).toBeInTheDocument();
+  });
+
+  it("shows the vet signature on a signed dose without edit or delete, keeping the file links", async () => {
+    list = [
+      vac({ id: "signed", name: "Óctuple", locked: true, recordedByLabel: "Dra. Vera Soto, Clínica Sur", hasCertificate: true }),
+      vac({ id: "own" }),
+    ];
+    stub();
+    render(<PetVaccines petId={PET} species="dog" />);
+    await screen.findByText("Óctuple");
+    expect(screen.getByText("Registrada por Dra. Vera Soto, Clínica Sur (verificada)")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Editar Óctuple" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Eliminar Óctuple" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Ver certificado" })).toHaveAttribute("href", vaccineFileUrl(PET, "signed", "certificate"));
+    expect(screen.getByRole("button", { name: "Editar Antirrábica" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Eliminar Antirrábica" })).toBeInTheDocument();
+    expect(screen.getAllByText(/Registrada por/)).toHaveLength(1);
+  });
+
+  it("does not print an empty signer name on a signed dose", async () => {
+    list = [vac({ id: "signed", name: "Óctuple", locked: true, recordedByLabel: "" })];
+    stub();
+    render(<PetVaccines petId={PET} species="dog" />);
+    await screen.findByText("Óctuple");
+    expect(screen.queryByText(/undefined/)).toBeNull();
+    expect(screen.getByText("Registrada por un veterinario (verificada)")).toBeInTheDocument();
+  });
+
+  it("shows a signed dose in the history without actions", async () => {
+    list = [
+      vac({ id: "new", appliedOn: "2026-02-01" }),
+      vac({ id: "old", appliedOn: "2025-02-01", status: "superseded", locked: true, recordedByLabel: "Dr. Gómez" }),
+    ];
+    stub();
+    render(<PetVaccines petId={PET} species="dog" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Ver dosis anteriores (1)" }));
+    expect(screen.getByText("Registrada por Dr. Gómez (verificada)")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Editar / })).toHaveLength(1);
+  });
+
+  it("explains a vaccine-locked conflict when deleting", async () => {
+    list = [vac()];
+    stub((c) => (c.method === "DELETE" ? new Response(JSON.stringify({ detail: "The dose was signed by a vet and cannot be changed or deleted", code: "VACCINE_LOCKED", status: 409 }), { status: 409, headers: { "Content-Type": "application/problem+json" } }) : undefined));
+    render(<PetVaccines petId={PET} species="dog" />);
+    await screen.findByText("Antirrábica");
+    await userEvent.click(screen.getByRole("button", { name: "Eliminar Antirrábica" }));
+    const group = screen.getByRole("group", { name: /Confirmar eliminación/ });
+    await userEvent.click(within(group).getByRole("button", { name: "Eliminar" }));
+    expect(await within(group).findByText("Esta dosis fue registrada por un veterinario y no se puede modificar.")).toBeInTheDocument();
   });
 
   it("shows a delete error inside the confirmation", async () => {

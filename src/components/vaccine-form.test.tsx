@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Vaccine } from "@/lib/types";
+import type { SharedVaccine, Vaccine } from "@/lib/types";
 import { VaccineForm } from "./vaccine-form";
 
 const PET = "2f1c5a0e-6a43-4f8e-9a51-0c2f3f9b7d11";
@@ -9,7 +9,7 @@ const PET = "2f1c5a0e-6a43-4f8e-9a51-0c2f3f9b7d11";
 function saved(over: Partial<Vaccine> = {}): Vaccine {
   return {
     id: "vac-1", petId: PET, name: "Antirrábica", appliedOn: "2026-01-31", periodKind: "yearly", nextDueOn: "2027-01-31",
-    nextDueManual: false, hasPhoto: false, hasCertificate: false, status: "up_to_date", version: 3,
+    nextDueManual: false, hasPhoto: false, hasCertificate: false, status: "up_to_date", locked: false, version: 3,
     createdAt: "2026-01-31T10:00:00Z", updatedAt: "2026-01-31T10:00:00Z", ...over,
   };
 }
@@ -45,7 +45,7 @@ function setDate(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
 
-function renderForm(over: Partial<React.ComponentProps<typeof VaccineForm>> = {}) {
+function renderForm(over: { species?: string; vaccine?: Vaccine; preparePhoto?: (file: File) => Promise<Blob> } = {}) {
   const onSaved = vi.fn();
   const onCancel = vi.fn();
   render(<VaccineForm petId={PET} species="dog" onSaved={onSaved} onCancel={onCancel} {...over} />);
@@ -289,5 +289,80 @@ describe("VaccineForm", () => {
     const { onCancel } = renderForm();
     await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(onCancel).toHaveBeenCalled();
+  });
+
+  it("owner mode keeps the vet name and place fields", () => {
+    stub();
+    renderForm();
+    expect(screen.getByLabelText("Veterinario")).toBeInTheDocument();
+    expect(screen.getByLabelText("Lugar")).toBeInTheDocument();
+  });
+});
+
+function sharedDose(over: Partial<SharedVaccine> = {}): SharedVaccine {
+  return {
+    id: "vac-1", name: "Antirrábica", appliedOn: "2026-01-31", periodKind: "yearly", nextDueOn: "2027-01-31", nextDueManual: false,
+    vetName: "Dra. Vera Soto", place: "Clínica Sur", hasPhoto: false, hasCertificate: false, locked: true,
+    recordedByLabel: "Dra. Vera Soto, Clínica Sur", signedByMe: true, status: "up_to_date", version: 4, ...over,
+  };
+}
+
+function renderSigned(vaccine?: SharedVaccine) {
+  const onSaved = vi.fn();
+  render(
+    <VaccineForm
+      signed
+      petId={PET}
+      species="dog"
+      vaccine={vaccine}
+      onSaved={onSaved}
+      onCancel={() => {}}
+      preparePhoto={async () => new Blob(["jpg"], { type: "image/jpeg" })}
+    />,
+  );
+  return { onSaved };
+}
+
+describe("VaccineForm signed by a vet", () => {
+  beforeEach(() => { calls = []; });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("hides the vet name and place: the server fills them", () => {
+    stub();
+    renderSigned();
+    expect(screen.queryByLabelText("Veterinario")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Lugar")).not.toBeInTheDocument();
+  });
+
+  it("creates through the shared route without vetName or place, then uploads to the shared file routes", async () => {
+    stub();
+    const { onSaved } = renderSigned();
+    await userEvent.selectOptions(screen.getByLabelText("Vacuna"), "Antirrábica");
+    await userEvent.upload(screen.getByLabelText("Foto"), new File(["x"], "foto.png", { type: "image/png" }));
+    await userEvent.upload(screen.getByLabelText("Certificado"), new File(["%PDF-1"], "cert.pdf", { type: "application/pdf" }));
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      `POST /api/backend/v1/shared/pets/${PET}/vaccines`,
+      `PUT /api/backend/v1/shared/pets/${PET}/vaccines/vac-1/photo`,
+      `PUT /api/backend/v1/shared/pets/${PET}/vaccines/vac-1/certificate`,
+    ]);
+    const body = bodyOf(calls[0]);
+    expect(body).not.toHaveProperty("vetName");
+    expect(body).not.toHaveProperty("place");
+    expect(body).toEqual({ name: "Antirrábica", appliedOn: body.appliedOn, periodKind: "yearly" });
+  });
+
+  it("updates a dose it signed through the shared route with its version and no vet fields", async () => {
+    stub();
+    const { onSaved } = renderSigned(sharedDose());
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(calls[0].method).toBe("PUT");
+    expect(calls[0].url).toBe(`/api/backend/v1/shared/pets/${PET}/vaccines/vac-1`);
+    const body = bodyOf(calls[0]);
+    expect(body.version).toBe(4);
+    expect(body).not.toHaveProperty("vetName");
+    expect(body).not.toHaveProperty("place");
   });
 });
