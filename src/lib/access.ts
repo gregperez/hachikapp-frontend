@@ -8,6 +8,7 @@ import type {
   SharedVaccine,
   SharedVaccineInput,
 } from "@/lib/types";
+import type { VaccineFileKind } from "@/lib/vaccines";
 
 const id = encodeURIComponent;
 
@@ -88,6 +89,21 @@ export async function updateSharedVaccine(petId: string, vaccineId: string, inpu
 
 export async function deleteSharedVaccine(petId: string, vaccineId: string): Promise<void> {
   await api<unknown>(`${sharedVaccinesPath(petId)}/${id(vaccineId)}`, { method: "DELETE" });
+}
+
+export async function uploadSharedVaccineFile(
+  petId: string,
+  vaccineId: string,
+  kind: VaccineFileKind,
+  file: Blob & { name?: string },
+): Promise<void> {
+  const headers: Record<string, string> = { "X-Filename": encodeURIComponent(file.name || kind) };
+  if (file.type) headers["Content-Type"] = file.type;
+  await api<unknown>(`${sharedVaccinesPath(petId)}/${id(vaccineId)}/${kind}`, { method: "PUT", body: file, headers });
+}
+
+export function sharedVaccineFileUrl(petId: string, vaccineId: string, kind: VaccineFileKind): string {
+  return `/api/backend/${sharedVaccinesPath(petId)}/${id(vaccineId)}/${kind}`;
 }
 
 // --- Accounts ---

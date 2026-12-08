@@ -15,7 +15,9 @@ import {
   requestByTag,
   revokeAccess,
   setVerification,
+  sharedVaccineFileUrl,
   updateSharedVaccine,
+  uploadSharedVaccineFile,
 } from "@/lib/access";
 import type { SharedVaccineInput } from "@/lib/types";
 
@@ -127,6 +129,26 @@ describe("shared vaccine calls", () => {
     );
     await deleteSharedVaccine("p1", "v1");
     expect(fetchMock).toHaveBeenLastCalledWith("/api/backend/v1/shared/pets/p1/vaccines/v1", expect.objectContaining({ method: "DELETE" }));
+  });
+});
+
+describe("shared vaccine files", () => {
+  it("uploads a file of a dose to the shared route with its name", async () => {
+    const fetchMock = stubFetch(204, null);
+    const file = new File(["%PDF"], "Certificado niño.pdf", { type: "application/pdf" });
+    await uploadSharedVaccineFile("p 1", "v1", "certificate", file);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/backend/v1/shared/pets/p%201/vaccines/v1/certificate");
+    expect(init.method).toBe("PUT");
+    expect(init.body).toBe(file);
+    const headers = init.headers as Record<string, string>;
+    expect(headers["X-Filename"]).toBe(encodeURIComponent("Certificado niño.pdf"));
+    expect(headers["Content-Type"]).toBe("application/pdf");
+  });
+
+  it("builds the shared file URLs through the proxy", () => {
+    expect(sharedVaccineFileUrl("p 1", "v/1", "photo")).toBe("/api/backend/v1/shared/pets/p%201/vaccines/v%2F1/photo");
+    expect(sharedVaccineFileUrl("p1", "v1", "certificate")).toBe("/api/backend/v1/shared/pets/p1/vaccines/v1/certificate");
   });
 });
 

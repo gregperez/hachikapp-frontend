@@ -12,7 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 type FormState = { mode: "create" } | { mode: "edit"; vaccine: Vaccine } | null;
 
 /** Tone follows the same client-side label the badge shows, so text and colour never disagree. */
-function badgeTone(label: string): string {
+export function badgeTone(label: string): string {
   if (label.startsWith("Vencida")) return "danger";
   if (label.startsWith("Vence")) return "warning";
   if (label === "Al día") return "success";

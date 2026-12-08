@@ -2,7 +2,8 @@
 
 import { errorMessage, ApiError } from "@/lib/api";
 import { preparePetPhoto } from "@/lib/pets";
-import type { Vaccine, VaccineInput, VaccinePeriodKind } from "@/lib/types";
+import { createSharedVaccine, updateSharedVaccine, uploadSharedVaccineFile } from "@/lib/access";
+import type { SharedVaccine, Vaccine, VaccineInput, VaccinePeriodKind } from "@/lib/types";
 import {
   MAX_CERTIFICATE_BYTES,
   VACCINE_CATALOG,
@@ -17,20 +18,33 @@ import { FormEvent, useRef, useState } from "react";
 
 export type VaccineSavedResult = { uploadFailed: boolean; uploadMessage?: string };
 
-type Props = {
+type CommonProps = {
   petId: string;
   /** Pet species value ("dog", "cat" or anything else). */
   species: string;
-  vaccine?: Vaccine;
-  /**
-   * Called after the vaccine is saved; `uploadFailed` is true when a photo or certificate upload failed.
-   * `uploadMessage` carries the specific error (413/422) so the parent can show it after remounting the form.
-   */
-  onSaved: (vaccine: Vaccine, result: VaccineSavedResult) => void;
   onCancel: () => void;
   /** Resizes and strips the photo before upload; defaults to the pet photo pipeline. */
   preparePhoto?: (file: File) => Promise<Blob>;
 };
+
+/**
+ * `onSaved` is called after the vaccine is saved; `uploadFailed` is true when a photo or certificate upload failed.
+ * `uploadMessage` carries the specific error (413/422) so the parent can show it after remounting the form.
+ */
+type OwnerProps = CommonProps & {
+  signed?: false;
+  vaccine?: Vaccine;
+  onSaved: (vaccine: Vaccine, result: VaccineSavedResult) => void;
+};
+
+/** A vet signs the dose: the server fills the vet name and place, so the form hides them and uses the vet routes. */
+type SignedProps = CommonProps & {
+  signed: true;
+  vaccine?: SharedVaccine;
+  onSaved: (vaccine: SharedVaccine, result: VaccineSavedResult) => void;
+};
+
+type Props = OwnerProps | SignedProps;
 
 const OTHER = "__other__";
 export const VACCINE_UPLOAD_FAILED_MESSAGE = "La vacuna quedó guardada, pero no pudimos subir el archivo. Inténtalo de nuevo desde Editar.";
@@ -70,7 +84,8 @@ function periodRange(kind: VaccinePeriodKind): [number, number] | null {
   return null;
 }
 
-export function VaccineForm({ petId, species, vaccine, onSaved, onCancel, preparePhoto = preparePetPhoto }: Props) {
+export function VaccineForm(props: Props) {
+  const { petId, species, vaccine, onCancel, preparePhoto = preparePetPhoto, signed = false } = props;
   const catalog = species === "dog" || species === "cat" ? VACCINE_CATALOG[species] : [];
   const today = todayInSantiago();
   const inCatalog = vaccine ? catalog.some((entry) => entry.name === vaccine.name) : false;
@@ -198,18 +213,20 @@ export function VaccineForm({ petId, species, vaccine, onSaved, onCancel, prepar
     };
     if (range) input.periodValue = value;
     if (manual && periodKind !== "single") input.nextDueOn = manualDate;
-    if (vetName.trim()) input.vetName = vetName.trim();
-    if (place.trim()) input.place = place.trim();
+    if (!signed && vetName.trim()) input.vetName = vetName.trim();
+    if (!signed && place.trim()) input.place = place.trim();
     if (vaccine) input.version = vaccine.version;
 
     setSaving(true);
-    let result: Vaccine;
+    let result: Vaccine | SharedVaccine;
     try {
-      result = vaccine ? await updateVaccine(petId, vaccine.id, input) : await createVaccine(petId, input);
+      if (signed) result = vaccine ? await updateSharedVaccine(petId, vaccine.id, input) : await createSharedVaccine(petId, input);
+      else result = vaccine ? await updateVaccine(petId, vaccine.id, input) : await createVaccine(petId, input);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 422) {
         const found = fieldErrors(caught.problem);
-        const visible = new Set(["name", "appliedOn", "periodKind", "vetName", "place", "photo", "certificate"]);
+        const visible = new Set(["name", "appliedOn", "periodKind", "photo", "certificate"]);
+        if (!signed) ["vetName", "place"].forEach((key) => visible.add(key));
         if (range) visible.add("periodValue");
         if (manual && periodKind !== "single") visible.add("nextDueOn");
         setErrors(found);
@@ -228,7 +245,7 @@ export function VaccineForm({ petId, species, vaccine, onSaved, onCancel, prepar
     if (certificate) uploads.push(["certificate", certificate]);
     for (const [kind, file] of uploads) {
       try {
-        await uploadVaccineFile(petId, result.id, kind, file);
+        await (signed ? uploadSharedVaccineFile : uploadVaccineFile)(petId, result.id, kind, file);
       } catch (caught) {
         uploadFailed = true;
         // Too large or wrong format: the specific message says what to fix; network and 5xx keep the generic one.
@@ -237,7 +254,9 @@ export function VaccineForm({ petId, species, vaccine, onSaved, onCancel, prepar
     }
     if (uploadFailed) setMessage(uploadMessage ?? VACCINE_UPLOAD_FAILED_MESSAGE);
     setSaving(false);
-    onSaved(result, uploadMessage ? { uploadFailed, uploadMessage } : { uploadFailed });
+    // The result comes from the same mode as props.onSaved, so its type matches the callback.
+    const notify = props.onSaved as (saved: Vaccine | SharedVaccine, outcome: VaccineSavedResult) => void;
+    notify(result, uploadMessage ? { uploadFailed, uploadMessage } : { uploadFailed });
   }
 
   const field = (name: string, id: string) => ({
@@ -322,17 +341,21 @@ export function VaccineForm({ petId, species, vaccine, onSaved, onCancel, prepar
         )}
       </div>
 
-      <div className="vaccine-field">
-        <label htmlFor="vaccine-vet">Veterinario</label>
-        <input {...field("vetName", "vaccine-vet")} value={vetName} maxLength={80} onChange={(event) => { setVetName(event.target.value); clearError("vetName"); }} />
-        {error("vetName", "vaccine-vet")}
-      </div>
+      {!signed && (
+        <>
+          <div className="vaccine-field">
+            <label htmlFor="vaccine-vet">Veterinario</label>
+            <input {...field("vetName", "vaccine-vet")} value={vetName} maxLength={80} onChange={(event) => { setVetName(event.target.value); clearError("vetName"); }} />
+            {error("vetName", "vaccine-vet")}
+          </div>
 
-      <div className="vaccine-field">
-        <label htmlFor="vaccine-place">Lugar</label>
-        <input {...field("place", "vaccine-place")} value={place} maxLength={120} onChange={(event) => { setPlace(event.target.value); clearError("place"); }} />
-        {error("place", "vaccine-place")}
-      </div>
+          <div className="vaccine-field">
+            <label htmlFor="vaccine-place">Lugar</label>
+            <input {...field("place", "vaccine-place")} value={place} maxLength={120} onChange={(event) => { setPlace(event.target.value); clearError("place"); }} />
+            {error("place", "vaccine-place")}
+          </div>
+        </>
+      )}
 
       <div className="vaccine-field">
         <label htmlFor="vaccine-photo">Foto</label>
