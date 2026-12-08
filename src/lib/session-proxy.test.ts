@@ -140,6 +140,28 @@ describe("forwardedContentType for certificates", () => {
   });
 });
 
+describe("vet uploads on the shared vaccine routes", () => {
+  it("forwards X-Filename on shared photo and certificate PUTs", () => {
+    expect(uploadFilenameHeader("PUT", "v1/shared/pets/p1/vaccines/v1/photo", "a.png")).toEqual({ "X-Filename": "a.png" });
+    expect(uploadFilenameHeader("PUT", "v1/shared/pets/p1/vaccines/v1/certificate", "cert.pdf")).toEqual({ "X-Filename": "cert.pdf" });
+    expect(uploadFilenameHeader("POST", "v1/shared/pets/p1/vaccines/v1/photo", "a.png")).toBeUndefined();
+    expect(uploadFilenameHeader("PUT", "v1/shared/pets/p1/vaccines/v1", "a.png")).toBeUndefined();
+    expect(uploadFilenameHeader("PUT", "v1/other/pets/p1/vaccines/v1/photo", "a.png")).toBeUndefined();
+  });
+
+  it("forwards a PDF content type on the shared certificate only", () => {
+    expect(forwardedContentType("application/pdf", "v1/shared/pets/p1/vaccines/v1/certificate")).toEqual({ "Content-Type": "application/pdf" });
+    expect(forwardedContentType("application/pdf", "v1/shared/pets/p1/vaccines/v1/photo")).toBeUndefined();
+    expect(forwardedContentType("image/jpeg", "v1/shared/pets/p1/vaccines/v1/photo")).toEqual({ "Content-Type": "image/jpeg" });
+  });
+
+  it("keeps the owner paths unchanged", () => {
+    expect(uploadFilenameHeader("PUT", "v1/pets/p1/vaccines/v1/certificate", "cert.pdf")).toEqual({ "X-Filename": "cert.pdf" });
+    expect(forwardedContentType("application/pdf", "v1/pets/p1/vaccines/v1/certificate")).toEqual({ "Content-Type": "application/pdf" });
+    expect(forwardedContentType("application/pdf", "v1/pets/p1/vaccines/v1/photo")).toBeUndefined();
+  });
+});
+
 describe("proxyResponseHeaders with Content-Disposition", () => {
   it("passes the upstream disposition through for non-JSON responses, with nosniff", () => {
     expect(proxyResponseHeaders("application/pdf", "private, no-store", 'attachment; filename="c.pdf"')).toEqual({

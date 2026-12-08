@@ -48,7 +48,8 @@ export function forwardedContentType(contentType: string | null, apiPath?: strin
   return isCertificate && /^application\/pdf$/i.test(value) ? { "Content-Type": value } : undefined;
 }
 
-const VACCINE_UPLOAD_PATH = /^v1\/pets\/[^/]+\/vaccines\/[^/]+\/(photo|certificate)$/;
+/** Vaccine file uploads: the owner route and the vet route under v1/shared/. */
+const VACCINE_UPLOAD_PATH = /^v1\/(shared\/)?pets\/[^/]+\/vaccines\/[^/]+\/(photo|certificate)$/;
 
 /** The original file name (URI-encoded by the client) is forwarded only on vaccine photo/certificate uploads. */
 export function uploadFilenameHeader(method: string, apiPath: string, filename: string | null | undefined): Record<string, string> | undefined {

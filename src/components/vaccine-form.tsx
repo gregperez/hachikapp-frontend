@@ -3,7 +3,7 @@
 import { errorMessage, ApiError } from "@/lib/api";
 import { preparePetPhoto } from "@/lib/pets";
 import { createSharedVaccine, updateSharedVaccine, uploadSharedVaccineFile } from "@/lib/access";
-import type { SharedVaccine, Vaccine, VaccineInput, VaccinePeriodKind } from "@/lib/types";
+import type { SharedVaccine, SharedVaccineInput, Vaccine, VaccineInput, VaccinePeriodKind } from "@/lib/types";
 import {
   MAX_CERTIFICATE_BYTES,
   VACCINE_CATALOG,
@@ -206,21 +206,23 @@ export function VaccineForm(props: Props) {
     setMessage("");
     if (Object.keys(local).length > 0 || Object.keys(fileErrors).length > 0) return;
 
-    const input: VaccineInput = {
+    // The vet routes take no vetName or place (the server signs the dose), so only the owner input carries them.
+    const shared: SharedVaccineInput = {
       name: choice === OTHER ? customName.trim() : choice,
       appliedOn,
       periodKind,
     };
-    if (range) input.periodValue = value;
-    if (manual && periodKind !== "single") input.nextDueOn = manualDate;
-    if (!signed && vetName.trim()) input.vetName = vetName.trim();
-    if (!signed && place.trim()) input.place = place.trim();
-    if (vaccine) input.version = vaccine.version;
+    if (range) shared.periodValue = value;
+    if (manual && periodKind !== "single") shared.nextDueOn = manualDate;
+    if (vaccine) shared.version = vaccine.version;
+    const input: VaccineInput = { ...shared };
+    if (vetName.trim()) input.vetName = vetName.trim();
+    if (place.trim()) input.place = place.trim();
 
     setSaving(true);
     let result: Vaccine | SharedVaccine;
     try {
-      if (signed) result = vaccine ? await updateSharedVaccine(petId, vaccine.id, input) : await createSharedVaccine(petId, input);
+      if (signed) result = vaccine ? await updateSharedVaccine(petId, vaccine.id, shared) : await createSharedVaccine(petId, shared);
       else result = vaccine ? await updateVaccine(petId, vaccine.id, input) : await createVaccine(petId, input);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 422) {
