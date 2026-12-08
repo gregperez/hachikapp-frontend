@@ -5,6 +5,7 @@ import {
   decideAccess,
   deleteSharedVaccine,
   getSharedPet,
+  homeForNonOwner,
   inviteWalker,
   listAccess,
   listComments,
@@ -169,5 +170,14 @@ describe("account calls", () => {
       "/api/backend/v1/users/u1/verification",
       expect.objectContaining({ method: "PUT", body: JSON.stringify({ verified: true }) }),
     );
+  });
+});
+
+describe("homeForNonOwner", () => {
+  it("maps vets and walkers to their home and owners (or no type) to null", () => {
+    expect(homeForNonOwner("vet")).toBe("/dashboard/pacientes");
+    expect(homeForNonOwner("walker")).toBe("/dashboard/paseos");
+    expect(homeForNonOwner("owner")).toBeNull();
+    expect(homeForNonOwner(undefined)).toBeNull();
   });
 });

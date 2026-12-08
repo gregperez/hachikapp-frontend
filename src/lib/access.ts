@@ -1,14 +1,19 @@
+import { useSession } from "@/components/session-provider";
 import { api, dataOf } from "@/lib/api";
 import type {
   AccessEntry,
+  AccountType,
   ApiEnvelope,
   Comment,
   SharedPet,
   SharedPetSummary,
   SharedVaccine,
   SharedVaccineInput,
+  User,
 } from "@/lib/types";
 import type { VaccineFileKind } from "@/lib/vaccines";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 
 const id = encodeURIComponent;
 
@@ -116,4 +121,55 @@ export async function acceptInvitation(token: string, password: string): Promise
 /** Admin: verify or suspend a vet (only vet accounts can be verified). */
 export async function setVerification(userId: string, verified: boolean): Promise<void> {
   await api<unknown>(`v1/users/${id(userId)}/verification`, { method: "PUT", body: JSON.stringify({ verified }) });
+}
+
+// --- Owner-only pages: vets and walkers go to their own home ---
+
+/** Where a vet or walker lands; null for owners (a user without accountType is an owner). */
+export function homeForNonOwner(accountType?: AccountType | null): string | null {
+  if (accountType === "vet") return "/dashboard/pacientes";
+  if (accountType === "walker") return "/dashboard/paseos";
+  return null;
+}
+
+/**
+ * Inside SessionProvider: sends vets and walkers to their home. Returns true
+ * only once the session is known to belong to an owner, so owner pages (and
+ * their queries) never start for anyone else.
+ */
+export function useOwnerOnly(): boolean {
+  const { user, loading } = useSession();
+  const router = useRouter();
+  const home = loading ? null : homeForNonOwner(user?.accountType);
+  useEffect(() => {
+    if (home) router.replace(home);
+  }, [home, router]);
+  return !loading && user !== null && home === null;
+}
+
+/**
+ * Same rule for pages outside SessionProvider: reads v1/users/me itself and
+ * fails open (anonymous or unreadable session renders the page). Pass
+ * enabled=false to skip the check entirely.
+ */
+export function useOwnerOnlyStandalone(enabled = true): boolean {
+  const router = useRouter();
+  const [allowed, setAllowed] = useState(!enabled);
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    api<ApiEnvelope<User>>("v1/users/me")
+      .then((envelope) => envelope?.data?.accountType)
+      .catch(() => undefined)
+      .then((accountType) => {
+        if (cancelled) return;
+        const home = homeForNonOwner(accountType);
+        if (home) router.replace(home);
+        else setAllowed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, router]);
+  return allowed;
 }

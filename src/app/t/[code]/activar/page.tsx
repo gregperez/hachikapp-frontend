@@ -2,6 +2,7 @@
 
 import { PetAvatar } from "@/components/pet-avatar";
 import { LoadingState, Notice } from "@/components/ui";
+import { useOwnerOnlyStandalone } from "@/lib/access";
 import { api, dataOf, errorMessage } from "@/lib/api";
 import { speciesLabel } from "@/lib/pets";
 import { groupTagCode, normalizeTagCode } from "@/lib/tags";
@@ -16,6 +17,8 @@ export default function ActivateTagPage() {
   const raw = Array.isArray(params.code) ? params.code[0] : params.code;
   const code = normalizeTagCode(decodeURIComponent(raw ?? ""));
 
+  // Vets and walkers cannot own pets, so they are sent to their own home.
+  const allowed = useOwnerOnlyStandalone(code !== null);
   const [pets, setPets] = useState<Pet[]>([]);
   const [loading, setLoading] = useState(code !== null);
   const [error, setError] = useState("");
@@ -23,7 +26,7 @@ export default function ActivateTagPage() {
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
-    if (code === null) return;
+    if (code === null || !allowed) return;
     let cancelled = false;
     (async () => {
       try {
@@ -38,7 +41,7 @@ export default function ActivateTagPage() {
       }
     })();
     return () => { cancelled = true; };
-  }, [code]);
+  }, [code, allowed]);
 
   async function activate() {
     if (code === null || !petId || sending) return;
@@ -65,7 +68,7 @@ export default function ActivateTagPage() {
     );
   }
 
-  if (loading) return <LoadingState />;
+  if (!allowed || loading) return <LoadingState />;
 
   if (pets.length === 0 && !error) {
     return (
