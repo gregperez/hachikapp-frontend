@@ -21,6 +21,7 @@ vi.mock("next/navigation", () => ({
 import PatientsPage from "./page";
 
 const ACK = "Si el chip existe, avisamos a sus dueños. Te llegará un aviso cuando respondan.";
+const UNVERIFIED = "Tu cuenta de veterinario no está verificada. Un administrador debe verificarla.";
 
 const vet: User = {
   id: "u1", name: "Dra. Vera Soto", email: "vera@example.com", active: true, isAdmin: false, roles: [], permissions: [],
@@ -150,17 +151,19 @@ describe("PatientsPage", () => {
     expect(chipCalls()).toHaveLength(0);
   });
 
-  it("tells a suspended vet that the account is suspended", async () => {
+  // A never-verified vet and a suspended one look the same (verified === false), so one neutral text serves both.
+  it("tells an unverified vet that an administrator must verify the account", async () => {
     user = { ...vet, verified: false };
     list = [];
     renderPage();
-    expect(await screen.findByText("Tu cuenta de veterinario está suspendida. Contacta al administrador.")).toBeInTheDocument();
+    expect(await screen.findByText(UNVERIFIED)).toBeInTheDocument();
+    expect(screen.queryByText(/suspendida/)).not.toBeInTheDocument();
   });
 
-  it("does not show the suspension notice to a verified vet", async () => {
+  it("does not show the verification notice to a verified vet", async () => {
     renderPage();
     await screen.findByRole("link", { name: /Luna/ });
     await waitFor(() => expect(calls.some((call) => call.url.endsWith("/v1/users/me"))).toBe(true));
-    expect(screen.queryByText(/suspendida/)).not.toBeInTheDocument();
+    expect(screen.queryByText(UNVERIFIED)).not.toBeInTheDocument();
   });
 });
