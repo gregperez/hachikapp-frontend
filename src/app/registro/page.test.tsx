@@ -206,10 +206,27 @@ describe("SignupPage", () => {
     expect(signupCalls()).toHaveLength(1);
   });
 
-  it("uses the minimum of 8 when the config does not carry one", async () => {
-    await renderPage();
-    expect(await screen.findByText("Entre 8 y 128 caracteres")).toBeInTheDocument();
-  });
+  // Missing (a backend that predates the setting) or malformed: the page falls back to 8.
+  for (const [label, passwordMinLength] of [["missing", undefined], ["not a number", "12"], ["out of range", 7]] as const) {
+    it(`falls back to 8 when the config's minimum is ${label}: rejects 7 characters`, async () => {
+      configAnswer = () => json(200, { status: 200, message: "Ok", data: { signupEnabled: true, passwordMinLength } });
+      await renderPage();
+      expect(await screen.findByText("Entre 8 y 128 caracteres")).toBeInTheDocument();
+      await fillOwner({ password: "Huella7" });
+      await submit();
+      expect(await screen.findByText("La contraseña no cumple los requisitos indicados.")).toBeInTheDocument();
+      expect(signupCalls()).toHaveLength(0);
+    });
+
+    it(`falls back to 8 when the config's minimum is ${label}: accepts 8 characters`, async () => {
+      configAnswer = () => json(200, { status: 200, message: "Ok", data: { signupEnabled: true, passwordMinLength } });
+      await renderPage();
+      await fillOwner({ password: "Huellas8" });
+      await submit();
+      expect(await screen.findByRole("heading", { name: CHECK_EMAIL })).toBeInTheDocument();
+      expect(JSON.parse(signupCalls()[0].body ?? "")).toMatchObject({ password: "Huellas8" });
+    });
+  }
 
   it("rejects a password containing the name before sending it", async () => {
     await renderPage();

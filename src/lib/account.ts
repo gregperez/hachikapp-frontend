@@ -1,5 +1,5 @@
 import { api, dataOf } from "@/lib/api";
-import { DEFAULT_PASSWORD_MIN_LENGTH, MAX_PASSWORD_MIN_LENGTH } from "@/lib/settings";
+import { DEFAULT_PASSWORD_MIN_LENGTH, readPasswordMinLength } from "@/lib/settings";
 import type { AccountType, ApiEnvelope } from "@/lib/types";
 
 /**
@@ -39,11 +39,6 @@ export async function getPublicConfig(): Promise<PublicConfig> {
   } catch {
     return { signupEnabled: false, passwordMinLength: DEFAULT_PASSWORD_MIN_LENGTH };
   }
-}
-
-function readPasswordMinLength(value: unknown): number {
-  const valid = typeof value === "number" && Number.isInteger(value) && value >= DEFAULT_PASSWORD_MIN_LENGTH && value <= MAX_PASSWORD_MIN_LENGTH;
-  return valid ? value : DEFAULT_PASSWORD_MIN_LENGTH;
 }
 
 /** The backend answers the same 202 whether or not the email already has an account. */

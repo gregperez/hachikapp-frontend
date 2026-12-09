@@ -14,6 +14,7 @@ import {
   PASSWORD_MIN_LENGTH_ERROR,
   emptyAppSettings,
   parsePasswordMinLength,
+  readPasswordMinLength,
   settingsEqual,
   validateSettingsDraft,
 } from "@/lib/settings";
@@ -58,7 +59,9 @@ export default function GeneralSettingsPage() {
   const minLengthErrorId = useId();
   const dirty = !settingsEqual(current, draft) || minLengthText.trim() !== String(current.passwordMinLength);
 
-  const show = useCallback((data: AppSettings) => {
+  /** Seeds the form from an API answer. An older backend sends no passwordMinLength: 8 then, and it stays out of the PUT. */
+  const show = useCallback((answer: AppSettings) => {
+    const data = { ...answer, passwordMinLength: readPasswordMinLength(answer.passwordMinLength) };
     setCurrent(data);
     setDraft(data);
     setMinLengthText(String(data.passwordMinLength));

@@ -235,6 +235,25 @@ describe("GeneralSettingsPage", () => {
     expect(lastPutBody()).not.toHaveProperty("passwordMinLength");
   });
 
+  it("works with a backend that predates the setting: shows 8, is not dirty and never sends the key", async () => {
+    const actor = userEvent.setup();
+    const { passwordMinLength: _omitted, ...older } = remoteSettings;
+    getAnswers = [() => json(older)];
+    putAnswer = () => json({ ...older, displayName: "Nueva", version: 4 });
+    renderPage();
+    const name = await screen.findByDisplayValue("Acme Console");
+    const input = screen.getByRole("spinbutton", { name: MIN_LENGTH_LABEL }) as HTMLInputElement;
+    expect(input.value).toBe("8");
+    expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
+    await actor.clear(name);
+    await actor.type(name, "Nueva");
+    await actor.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("La configuración se actualizó.")).toBeInTheDocument();
+    expect(lastPutBody()).toEqual({ version: 3, displayName: "Nueva", logoUrl: "", defaultLocale: "en" });
+    expect((screen.getByRole("spinbutton", { name: MIN_LENGTH_LABEL }) as HTMLInputElement).value).toBe("8");
+    expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
+  });
+
   it("is not dirty when the minimum is typed back to the loaded value", async () => {
     const actor = userEvent.setup();
     renderPage();

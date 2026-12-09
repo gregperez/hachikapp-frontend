@@ -66,6 +66,15 @@ export function validateSettingsDraft(draft: Pick<AppSettings, "displayName" | "
   return errors;
 }
 
+/**
+ * A minimum password length received from the API: a JSON integer from 8 to 64, else 8. Covers a
+ * backend that predates the setting (key missing) as well as a malformed value.
+ */
+export function readPasswordMinLength(value: unknown): number {
+  const valid = typeof value === "number" && Number.isInteger(value) && value >= DEFAULT_PASSWORD_MIN_LENGTH && value <= MAX_PASSWORD_MIN_LENGTH;
+  return valid ? value : DEFAULT_PASSWORD_MIN_LENGTH;
+}
+
 /** The minimum password length typed in Ajustes: a whole number from 8 to 64, else null. */
 export function parsePasswordMinLength(text: string): number | null {
   const trimmed = text.trim();

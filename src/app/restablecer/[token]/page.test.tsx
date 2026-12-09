@@ -100,14 +100,32 @@ describe("ResetPasswordPage", () => {
     expect(resetCalls()).toHaveLength(1);
   });
 
-  it("uses the minimum of 8 when the config cannot be read", async () => {
-    configAnswer = () => problem(503, "Service unavailable");
-    renderPage();
-    await waitFor(() => expect(calls.some((call) => call.url === "/api/backend/v1/public/config")).toBe(true));
-    expect(await screen.findByText("Entre 8 y 128 caracteres")).toBeInTheDocument();
-    await fill("Huellas8");
-    expect(await screen.findByRole("heading", { name: DONE })).toBeInTheDocument();
-  });
+  // Unreadable, missing (a backend that predates the setting) or malformed: the page falls back to 8.
+  const fallbacks: Array<[string, () => Response]> = [
+    ["cannot be read", () => problem(503, "Service unavailable")],
+    ["has no minimum", () => new Response(JSON.stringify({ status: 200, message: "Ok", data: { signupEnabled: false } }), { status: 200 })],
+    ["has a minimum that is not a number", () => new Response(JSON.stringify({ status: 200, message: "Ok", data: { passwordMinLength: "12" } }), { status: 200 })],
+  ];
+  for (const [label, answer] of fallbacks) {
+    it(`falls back to 8 when the config ${label}: rejects 7 characters`, async () => {
+      configAnswer = answer;
+      renderPage();
+      await waitFor(() => expect(calls.some((call) => call.url === "/api/backend/v1/public/config")).toBe(true));
+      await fill("Huella7");
+      expect(await screen.findByText("La contraseña no cumple los requisitos indicados.")).toBeInTheDocument();
+      expect(resetCalls()).toHaveLength(0);
+    });
+
+    it(`falls back to 8 when the config ${label}: accepts 8 characters`, async () => {
+      configAnswer = answer;
+      renderPage();
+      await waitFor(() => expect(calls.some((call) => call.url === "/api/backend/v1/public/config")).toBe(true));
+      expect(await screen.findByText("Entre 8 y 128 caracteres")).toBeInTheDocument();
+      await fill("Huellas8");
+      expect(await screen.findByRole("heading", { name: DONE })).toBeInTheDocument();
+      expect(JSON.parse(resetCalls()[0].body ?? "")).toEqual({ token: TOKEN, password: "Huellas8" });
+    });
+  }
 
   it("sends the token from the route with the password and links to the login", async () => {
     renderPage();

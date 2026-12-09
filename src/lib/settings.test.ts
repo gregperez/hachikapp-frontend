@@ -5,6 +5,7 @@ import {
   isAllowedLogoUrl,
   parsePasswordMinLength,
   parsePreferences,
+  readPasswordMinLength,
   resolveLocale,
   resolveTheme,
   settingsEqual,
@@ -80,5 +81,16 @@ describe("parsePasswordMinLength", () => {
     for (const text of ["7", "65", "0", "-8", "", "  ", "12.5", "1e1", "abc", "12a"]) {
       expect(parsePasswordMinLength(text)).toBeNull();
     }
+  });
+});
+
+describe("readPasswordMinLength", () => {
+  it("keeps a JSON integer from 8 to 64", () => {
+    expect(readPasswordMinLength(8)).toBe(8);
+    expect(readPasswordMinLength(64)).toBe(64);
+  });
+
+  it("gives 8 for a missing, malformed or out-of-range value", () => {
+    for (const value of [undefined, null, "12", 12.5, 7, 65, true]) expect(readPasswordMinLength(value)).toBe(8);
   });
 });
