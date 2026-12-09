@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   acceptInvitation,
+  createSharedDose,
   createSharedVaccine,
   decideAccess,
+  deleteSharedDose,
   deleteSharedVaccine,
   getSharedPet,
   homeForNonOwner,
@@ -10,14 +12,18 @@ import {
   listAccess,
   listComments,
   listShared,
+  listSharedDoses,
   listSharedVaccines,
   postComment,
   requestByChip,
   requestByTag,
   revokeAccess,
   setVerification,
+  sharedDoseFileUrl,
   sharedVaccineFileUrl,
+  updateSharedDose,
   updateSharedVaccine,
+  uploadSharedDoseFile,
   uploadSharedVaccineFile,
 } from "@/lib/access";
 import type { SharedVaccineInput } from "@/lib/types";
@@ -150,6 +156,36 @@ describe("shared vaccine files", () => {
   it("builds the shared file URLs through the proxy", () => {
     expect(sharedVaccineFileUrl("p 1", "v/1", "photo")).toBe("/api/backend/v1/shared/pets/p%201/vaccines/v%2F1/photo");
     expect(sharedVaccineFileUrl("p1", "v1", "certificate")).toBe("/api/backend/v1/shared/pets/p1/vaccines/v1/certificate");
+  });
+});
+
+describe("shared deworming calls", () => {
+  const input: SharedVaccineInput = { name: "Collar antipulgas y garrapatas", appliedOn: "2026-12-01", periodKind: "months", periodValue: 6 };
+
+  it("lists, creates, updates and deletes through /v1/shared/pets/{id}/dewormings", async () => {
+    const fetchMock = stubFetch(200, envelope([]));
+    await listSharedDoses("deworming", "p1");
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/backend/v1/shared/pets/p1/dewormings", expect.anything());
+    await createSharedDose("deworming", "p1", input);
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/backend/v1/shared/pets/p1/dewormings", expect.objectContaining({ method: "POST", body: JSON.stringify(input) }));
+    await updateSharedDose("deworming", "p1", "d1", { ...input, version: 2 });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/backend/v1/shared/pets/p1/dewormings/d1",
+      expect.objectContaining({ method: "PUT", body: JSON.stringify({ ...input, version: 2 }) }),
+    );
+    await deleteSharedDose("deworming", "p1", "d1");
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/backend/v1/shared/pets/p1/dewormings/d1", expect.objectContaining({ method: "DELETE" }));
+  });
+
+  it("uploads the photo and builds its URL on the shared deworming route", async () => {
+    const fetchMock = stubFetch(204, null);
+    const file = new File(["jpg"], "pipeta.jpg", { type: "image/jpeg" });
+    await uploadSharedDoseFile("deworming", "p 1", "d1", "photo", file);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/backend/v1/shared/pets/p%201/dewormings/d1/photo");
+    expect(init.method).toBe("PUT");
+    expect(sharedDoseFileUrl("deworming", "p 1", "d/1", "photo")).toBe("/api/backend/v1/shared/pets/p%201/dewormings/d%2F1/photo");
+    expect(sharedDoseFileUrl("vaccine", "p1", "v1", "certificate")).toBe("/api/backend/v1/shared/pets/p1/vaccines/v1/certificate");
   });
 });
 

@@ -36,6 +36,7 @@ function formatLongDate(day: string | undefined): string {
 export function notificationHref(n: AppNotification): string {
   const base = `/dashboard/pets/${n.petId}`;
   if (n.kind.startsWith("vaccine_")) return `${base}#vacunas`;
+  if (n.kind.startsWith("deworming_")) return `${base}#desparasitantes`;
   if (n.kind === "access_requested") return `${base}#accesos`;
   if (n.kind === "walker_comment") return `${base}#comentarios`;
   if (n.kind === "access_decided") return n.payload.decision === "invited" ? "/dashboard/paseos" : "/dashboard/pacientes";
@@ -47,7 +48,7 @@ function preview(text: string): string {
 }
 
 export function notificationText(n: AppNotification): { title: string; body: string } {
-  const { petName, scannedAt, device, message, vaccineName, dueOn, vetName, clinic, decision, walkerName, comment } = n.payload;
+  const { petName, scannedAt, device, message, vaccineName, productName, dueOn, vetName, clinic, decision, walkerName, comment } = n.payload;
   switch (n.kind) {
     case "tag_scanned":
       return {
@@ -65,6 +66,12 @@ export function notificationText(n: AppNotification): { title: string; body: str
       return { title: `${petName}: hoy le toca la vacuna ${vaccineName}`, body: `Próxima dosis: ${formatLongDate(dueOn)}` };
     case "vaccine_overdue":
       return { title: `${petName}: la vacuna ${vaccineName} está pendiente`, body: `Próxima dosis: ${formatLongDate(dueOn)}` };
+    case "deworming_due_soon":
+      return { title: `${petName}: en 7 días le toca desparasitar (${productName})`, body: `Próxima aplicación: ${formatLongDate(dueOn)}` };
+    case "deworming_due":
+      return { title: `${petName}: hoy le toca desparasitar (${productName})`, body: `Próxima aplicación: ${formatLongDate(dueOn)}` };
+    case "deworming_overdue":
+      return { title: `${petName}: la desparasitación (${productName}) está pendiente`, body: `Próxima aplicación: ${formatLongDate(dueOn)}` };
     case "access_requested":
       return { title: `${vetName || "Un veterinario"} pidió acceso a la ficha de ${petName}`, body: clinic ?? "Toca para aprobar o rechazar" };
     case "access_decided":

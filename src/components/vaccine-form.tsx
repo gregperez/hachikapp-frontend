@@ -2,23 +2,18 @@
 
 import { errorMessage, ApiError } from "@/lib/api";
 import { preparePetPhoto } from "@/lib/pets";
-import { createSharedVaccine, updateSharedVaccine, uploadSharedVaccineFile } from "@/lib/access";
-import type { SharedVaccine, SharedVaccineInput, Vaccine, VaccineInput, VaccinePeriodKind } from "@/lib/types";
-import {
-  MAX_CERTIFICATE_BYTES,
-  VACCINE_CATALOG,
-  computeNextDue,
-  createVaccine,
-  todayInSantiago,
-  updateVaccine,
-  uploadVaccineFile,
-} from "@/lib/vaccines";
+import { createSharedDose, updateSharedDose, uploadSharedDoseFile } from "@/lib/access";
+import { DOSE_PERIOD_KINDS, catalogFor, computeNextDue, createDose, hasCertificate, todayInSantiago, updateDose, uploadDoseFile } from "@/lib/doses";
+import type { DoseKind, SharedVaccine, SharedVaccineInput, Vaccine, VaccineInput, VaccinePeriodKind } from "@/lib/types";
+import { MAX_CERTIFICATE_BYTES } from "@/lib/vaccines";
 import { Notice } from "@/components/ui";
 import { FormEvent, useRef, useState } from "react";
 
 export type VaccineSavedResult = { uploadFailed: boolean; uploadMessage?: string };
 
 type CommonProps = {
+  /** Vaccine (default) or deworming: changes the texts, the suggested names, the periods and the certificate. */
+  kind?: DoseKind;
   petId: string;
   /** Pet species value ("dog", "cat" or anything else). */
   species: string;
@@ -48,15 +43,95 @@ type Props = OwnerProps | SignedProps;
 
 const OTHER = "__other__";
 export const VACCINE_UPLOAD_FAILED_MESSAGE = "La vacuna quedó guardada, pero no pudimos subir el archivo. Inténtalo de nuevo desde Editar.";
+export const DEWORMING_UPLOAD_FAILED_MESSAGE = "El desparasitante quedó guardado, pero no pudimos subir la foto. Inténtalo de nuevo desde Editar.";
+
+/** Texts of the dose form and lists, per kind. */
+export type DoseText = {
+  /** Prefix of the form's element ids, so both forms can be open on one page. */
+  idPrefix: string;
+  choiceLabel: string;
+  choosePlaceholder: string;
+  other: string;
+  customNameLabel: string;
+  nextLabel: string;
+  nextManualLabel: string;
+  uploadFailed: string;
+  sectionId: string;
+  title: string;
+  ownerSubtitle: string;
+  vetSubtitle: string;
+  register: string;
+  ownerEmpty: string;
+  vetEmpty: string;
+  appliedOn: string;
+  signedBy: (who: string) => string;
+  someVet: string;
+  showHistory: (count: number) => string;
+  hideHistory: string;
+  previous: string;
+};
+
+export const DOSE_TEXT: Record<DoseKind, DoseText> = {
+  vaccine: {
+    idPrefix: "vaccine",
+    choiceLabel: "Vacuna",
+    choosePlaceholder: "Elige una vacuna",
+    other: "Otra",
+    customNameLabel: "Nombre de la vacuna",
+    nextLabel: "Próxima dosis",
+    nextManualLabel: "Fecha de la próxima dosis",
+    uploadFailed: VACCINE_UPLOAD_FAILED_MESSAGE,
+    sectionId: "vacunas",
+    title: "Vacunas",
+    ownerSubtitle: "Su registro y las próximas dosis",
+    vetSubtitle: "Las dosis que registres quedan firmadas con tu nombre",
+    register: "Registrar vacuna",
+    ownerEmpty: "Aún no registras vacunas. Agrega la primera para que te avisemos cuando toque la siguiente.",
+    vetEmpty: "Aún no hay vacunas registradas.",
+    appliedOn: "Aplicada el",
+    signedBy: (who) => `Registrada por ${who} (verificada)`,
+    someVet: "un veterinario",
+    showHistory: (count) => `Ver dosis anteriores (${count})`,
+    hideHistory: "Ocultar dosis anteriores",
+    previous: "Dosis anterior",
+  },
+  deworming: {
+    idPrefix: "deworming",
+    choiceLabel: "Producto",
+    choosePlaceholder: "Elige un producto",
+    other: "Otro",
+    customNameLabel: "Nombre del producto",
+    nextLabel: "Próxima aplicación",
+    nextManualLabel: "Fecha de la próxima aplicación",
+    uploadFailed: DEWORMING_UPLOAD_FAILED_MESSAGE,
+    sectionId: "desparasitantes",
+    title: "Desparasitantes",
+    ownerSubtitle: "Su registro y las próximas aplicaciones",
+    vetSubtitle: "Los desparasitantes que registres quedan firmados con tu nombre",
+    register: "Registrar desparasitante",
+    ownerEmpty: "Aún no registras desparasitantes. Agrega el primero para que te avisemos cuando toque el siguiente.",
+    vetEmpty: "Aún no hay desparasitantes registrados.",
+    appliedOn: "Aplicado el",
+    signedBy: (who) => `Registrado por ${who} (verificado)`,
+    someVet: "un veterinario",
+    showHistory: (count) => `Ver aplicaciones anteriores (${count})`,
+    hideHistory: "Ocultar aplicaciones anteriores",
+    previous: "Aplicación anterior",
+  },
+};
+
 const CERTIFICATE_TOO_LARGE = "El certificado supera el tamaño máximo (5 MB).";
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
-const PERIOD_OPTIONS: Array<{ value: VaccinePeriodKind; label: string }> = [
-  { value: "single", label: "Dosis única" },
-  { value: "weeks", label: "Cada N semanas" },
-  { value: "months", label: "Cada N meses" },
-  { value: "yearly", label: "Anual" },
-];
+const PERIOD_LABELS: Record<VaccinePeriodKind, string> = {
+  single: "Dosis única",
+  weeks: "Cada N semanas",
+  months: "Cada N meses",
+  yearly: "Anual",
+};
+
+/** Period shown before anything is chosen: a vaccine is usually yearly, a deworming every few months. */
+const DEFAULT_PERIOD: Record<DoseKind, VaccinePeriodKind> = { vaccine: "yearly", deworming: "months" };
 
 const FIELD_MESSAGES: Record<string, string> = {
   required: "Completa este campo",
@@ -85,15 +160,18 @@ function periodRange(kind: VaccinePeriodKind): [number, number] | null {
 }
 
 export function VaccineForm(props: Props) {
-  const { petId, species, vaccine, onCancel, preparePhoto = preparePetPhoto, signed = false } = props;
-  const catalog = species === "dog" || species === "cat" ? VACCINE_CATALOG[species] : [];
+  const { kind = "vaccine", petId, species, vaccine, onCancel, preparePhoto = preparePetPhoto, signed = false } = props;
+  const text = DOSE_TEXT[kind];
+  const p = text.idPrefix;
+  const withCertificate = hasCertificate(kind);
+  const catalog = catalogFor(kind, species);
   const today = todayInSantiago();
   const inCatalog = vaccine ? catalog.some((entry) => entry.name === vaccine.name) : false;
 
   const [choice, setChoice] = useState(vaccine ? (inCatalog ? vaccine.name : OTHER) : catalog.length ? "" : OTHER);
   const [customName, setCustomName] = useState(vaccine && !inCatalog ? vaccine.name : "");
   const [appliedOn, setAppliedOn] = useState(vaccine?.appliedOn ?? today);
-  const [periodKind, setPeriodKind] = useState<VaccinePeriodKind>(vaccine?.periodKind ?? "yearly");
+  const [periodKind, setPeriodKind] = useState<VaccinePeriodKind>(vaccine?.periodKind ?? DEFAULT_PERIOD[kind]);
   const [periodValue, setPeriodValue] = useState(vaccine?.periodValue ? String(vaccine.periodValue) : "");
   const [periodTouched, setPeriodTouched] = useState(Boolean(vaccine));
   const [manual, setManual] = useState(Boolean(vaccine?.nextDueManual));
@@ -149,7 +227,7 @@ export function VaccineForm(props: Props) {
     const entry = catalog.find((item) => item.name === next);
     if (entry && !periodTouched) {
       applyPeriodKind(entry.periodKind);
-      setPeriodValue("");
+      setPeriodValue(entry.periodValue ? String(entry.periodValue) : "");
     }
   }
 
@@ -222,12 +300,13 @@ export function VaccineForm(props: Props) {
     setSaving(true);
     let result: Vaccine | SharedVaccine;
     try {
-      if (signed) result = vaccine ? await updateSharedVaccine(petId, vaccine.id, shared) : await createSharedVaccine(petId, shared);
-      else result = vaccine ? await updateVaccine(petId, vaccine.id, input) : await createVaccine(petId, input);
+      if (signed) result = vaccine ? await updateSharedDose(kind, petId, vaccine.id, shared) : await createSharedDose(kind, petId, shared);
+      else result = vaccine ? await updateDose(kind, petId, vaccine.id, input) : await createDose(kind, petId, input);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 422) {
         const found = fieldErrors(caught.problem);
-        const visible = new Set(["name", "appliedOn", "periodKind", "photo", "certificate"]);
+        const visible = new Set(["name", "appliedOn", "periodKind", "photo"]);
+        if (withCertificate) visible.add("certificate");
         if (!signed) ["vetName", "place"].forEach((key) => visible.add(key));
         if (range) visible.add("periodValue");
         if (manual && periodKind !== "single") visible.add("nextDueOn");
@@ -245,16 +324,16 @@ export function VaccineForm(props: Props) {
     const uploads: Array<["photo" | "certificate", Blob & { name?: string }]> = [];
     if (photo) uploads.push(["photo", new File([photo], "foto.jpg", { type: photo.type || "image/jpeg" })]);
     if (certificate) uploads.push(["certificate", certificate]);
-    for (const [kind, file] of uploads) {
+    for (const [fileKind, file] of uploads) {
       try {
-        await (signed ? uploadSharedVaccineFile : uploadVaccineFile)(petId, result.id, kind, file);
+        await (signed ? uploadSharedDoseFile : uploadDoseFile)(kind, petId, result.id, fileKind, file);
       } catch (caught) {
         uploadFailed = true;
         // Too large or wrong format: the specific message says what to fix; network and 5xx keep the generic one.
         if (caught instanceof ApiError && (caught.status === 413 || caught.status === 422)) uploadMessage = errorMessage(caught);
       }
     }
-    if (uploadFailed) setMessage(uploadMessage ?? VACCINE_UPLOAD_FAILED_MESSAGE);
+    if (uploadFailed) setMessage(uploadMessage ?? text.uploadFailed);
     setSaving(false);
     // The result comes from the same mode as props.onSaved, so its type matches the callback.
     const notify = props.onSaved as (saved: Vaccine | SharedVaccine, outcome: VaccineSavedResult) => void;
@@ -274,42 +353,42 @@ export function VaccineForm(props: Props) {
       <Notice message={message} kind="error" />
 
       <div className="vaccine-field">
-        <label htmlFor="vaccine-choice">Vacuna</label>
-        <select {...field("name", "vaccine-choice")} value={choice} onChange={(event) => chooseVaccine(event.target.value)}>
-          {catalog.length > 0 && <option value="" disabled>Elige una vacuna</option>}
+        <label htmlFor={`${p}-choice`}>{text.choiceLabel}</label>
+        <select {...field("name", `${p}-choice`)} value={choice} onChange={(event) => chooseVaccine(event.target.value)}>
+          {catalog.length > 0 && <option value="" disabled>{text.choosePlaceholder}</option>}
           {catalog.map((entry) => <option key={entry.name} value={entry.name}>{entry.name}</option>)}
-          <option value={OTHER}>Otra</option>
+          <option value={OTHER}>{text.other}</option>
         </select>
-        {choice !== OTHER && error("name", "vaccine-choice")}
+        {choice !== OTHER && error("name", `${p}-choice`)}
       </div>
 
       {choice === OTHER && (
         <div className="vaccine-field">
-          <label htmlFor="vaccine-name">Nombre de la vacuna</label>
-          <input {...field("name", "vaccine-name")} value={customName} maxLength={80} onChange={(event) => { setCustomName(event.target.value); clearError("name"); }} />
-          {error("name", "vaccine-name")}
+          <label htmlFor={`${p}-name`}>{text.customNameLabel}</label>
+          <input {...field("name", `${p}-name`)} value={customName} maxLength={80} onChange={(event) => { setCustomName(event.target.value); clearError("name"); }} />
+          {error("name", `${p}-name`)}
         </div>
       )}
 
       <div className="vaccine-field">
-        <label htmlFor="vaccine-applied">Fecha de aplicación</label>
-        <input {...field("appliedOn", "vaccine-applied")} type="date" value={appliedOn} max={today} onChange={(event) => { setAppliedOn(event.target.value); clearError("appliedOn"); }} />
-        {error("appliedOn", "vaccine-applied")}
+        <label htmlFor={`${p}-applied`}>Fecha de aplicación</label>
+        <input {...field("appliedOn", `${p}-applied`)} type="date" value={appliedOn} max={today} onChange={(event) => { setAppliedOn(event.target.value); clearError("appliedOn"); }} />
+        {error("appliedOn", `${p}-applied`)}
       </div>
 
       <div className="vaccine-field">
-        <label htmlFor="vaccine-period">Periodicidad</label>
-        <select {...field("periodKind", "vaccine-period")} value={periodKind} onChange={(event) => choosePeriod(event.target.value as VaccinePeriodKind)}>
-          {PERIOD_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        <label htmlFor={`${p}-period`}>Periodicidad</label>
+        <select {...field("periodKind", `${p}-period`)} value={periodKind} onChange={(event) => choosePeriod(event.target.value as VaccinePeriodKind)}>
+          {DOSE_PERIOD_KINDS[kind].map((option) => <option key={option} value={option}>{PERIOD_LABELS[option]}</option>)}
         </select>
-        {error("periodKind", "vaccine-period")}
+        {error("periodKind", `${p}-period`)}
       </div>
 
       {range && (
         <div className="vaccine-field">
-          <label htmlFor="vaccine-period-value">{periodKind === "weeks" ? "Número de semanas" : "Número de meses"}</label>
+          <label htmlFor={`${p}-period-value`}>{periodKind === "weeks" ? "Número de semanas" : "Número de meses"}</label>
           <input
-            {...field("periodValue", "vaccine-period-value")}
+            {...field("periodValue", `${p}-period-value`)}
             type="number"
             inputMode="numeric"
             min={range[0]}
@@ -318,22 +397,22 @@ export function VaccineForm(props: Props) {
             onChange={(event) => { setPeriodValue(event.target.value); clearError("periodValue"); }}
           />
           <span className="form-hint inline">Entre {range[0]} y {range[1]}.</span>
-          {error("periodValue", "vaccine-period-value")}
+          {error("periodValue", `${p}-period-value`)}
         </div>
       )}
 
       <div className="vaccine-field">
-        <span className="vaccine-field-label" id="vaccine-next-label">Próxima dosis</span>
+        <span className="vaccine-field-label" id={`${p}-next-label`}>{text.nextLabel}</span>
         {manual ? (
           <>
-            <label className="sr-only" htmlFor="vaccine-next-manual">Fecha de la próxima dosis</label>
-            <input {...field("nextDueOn", "vaccine-next-manual")} type="date" value={manualDate} min={appliedOn} onChange={(event) => { setManualDate(event.target.value); clearError("nextDueOn"); }} />
-            {error("nextDueOn", "vaccine-next-manual")}
+            <label className="sr-only" htmlFor={`${p}-next-manual`}>{text.nextManualLabel}</label>
+            <input {...field("nextDueOn", `${p}-next-manual`)} type="date" value={manualDate} min={appliedOn} onChange={(event) => { setManualDate(event.target.value); clearError("nextDueOn"); }} />
+            {error("nextDueOn", `${p}-next-manual`)}
             <button type="button" className="link-button" onClick={() => { setManual(false); setManualDate(""); clearError("nextDueOn"); }}>Usar fecha calculada</button>
           </>
         ) : (
           <>
-            <output data-testid="next-due" aria-labelledby="vaccine-next-label" className="vaccine-next-due">
+            <output data-testid="next-due" aria-labelledby={`${p}-next-label`} className="vaccine-next-due">
               {computed ? longDate(computed) : periodKind === "single" ? "Sin próxima dosis" : "Completa la periodicidad"}
             </output>
             {periodKind !== "single" && (
@@ -346,33 +425,35 @@ export function VaccineForm(props: Props) {
       {!signed && (
         <>
           <div className="vaccine-field">
-            <label htmlFor="vaccine-vet">Veterinario</label>
-            <input {...field("vetName", "vaccine-vet")} value={vetName} maxLength={80} onChange={(event) => { setVetName(event.target.value); clearError("vetName"); }} />
-            {error("vetName", "vaccine-vet")}
+            <label htmlFor={`${p}-vet`}>Veterinario</label>
+            <input {...field("vetName", `${p}-vet`)} value={vetName} maxLength={80} onChange={(event) => { setVetName(event.target.value); clearError("vetName"); }} />
+            {error("vetName", `${p}-vet`)}
           </div>
 
           <div className="vaccine-field">
-            <label htmlFor="vaccine-place">Lugar</label>
-            <input {...field("place", "vaccine-place")} value={place} maxLength={120} onChange={(event) => { setPlace(event.target.value); clearError("place"); }} />
-            {error("place", "vaccine-place")}
+            <label htmlFor={`${p}-place`}>Lugar</label>
+            <input {...field("place", `${p}-place`)} value={place} maxLength={120} onChange={(event) => { setPlace(event.target.value); clearError("place"); }} />
+            {error("place", `${p}-place`)}
           </div>
         </>
       )}
 
       <div className="vaccine-field">
-        <label htmlFor="vaccine-photo">Foto</label>
+        <label htmlFor={`${p}-photo`}>Foto</label>
         {vaccine?.hasPhoto && <span className="form-hint inline"><strong>Ya tiene foto</strong>. Elige otra para reemplazarla.</span>}
-        <input {...field("photo", "vaccine-photo")} type="file" accept="image/jpeg,image/png" onChange={(event) => void onPhoto(event.target.files?.[0])} />
-        {error("photo", "vaccine-photo")}
+        <input {...field("photo", `${p}-photo`)} type="file" accept="image/jpeg,image/png" onChange={(event) => void onPhoto(event.target.files?.[0])} />
+        {error("photo", `${p}-photo`)}
       </div>
 
-      <div className="vaccine-field">
-        <label htmlFor="vaccine-certificate">Certificado</label>
-        {vaccine?.hasCertificate && <span className="form-hint inline"><strong>Ya tiene certificado</strong>. Elige otro para reemplazarlo.</span>}
-        <input {...field("certificate", "vaccine-certificate")} type="file" accept="application/pdf,image/jpeg,image/png" onChange={(event) => onCertificate(event.target.files?.[0])} />
-        <span className="form-hint inline">PDF, JPEG o PNG de hasta 5 MB.</span>
-        {error("certificate", "vaccine-certificate")}
-      </div>
+      {withCertificate && (
+        <div className="vaccine-field">
+          <label htmlFor={`${p}-certificate`}>Certificado</label>
+          {vaccine?.hasCertificate && <span className="form-hint inline"><strong>Ya tiene certificado</strong>. Elige otro para reemplazarlo.</span>}
+          <input {...field("certificate", `${p}-certificate`)} type="file" accept="application/pdf,image/jpeg,image/png" onChange={(event) => onCertificate(event.target.files?.[0])} />
+          <span className="form-hint inline">PDF, JPEG o PNG de hasta 5 MB.</span>
+          {error("certificate", `${p}-certificate`)}
+        </div>
+      )}
 
       <div className="vaccine-form-actions">
         <button type="button" className="button secondary" onClick={onCancel}>Cancelar</button>

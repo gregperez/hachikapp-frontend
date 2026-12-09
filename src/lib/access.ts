@@ -5,12 +5,14 @@ import type {
   AccountType,
   ApiEnvelope,
   Comment,
+  DoseKind,
   SharedPet,
   SharedPetSummary,
   SharedVaccine,
   SharedVaccineInput,
   User,
 } from "@/lib/types";
+import { doseSegment, type DoseFileKind } from "@/lib/doses";
 import type { VaccineFileKind } from "@/lib/vaccines";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -83,28 +85,60 @@ export async function postComment(petId: string, body: string): Promise<void> {
   await api<unknown>(`v1/shared/pets/${id(petId)}/comments`, post({ body }));
 }
 
-// --- Vet: vaccines of a shared pet ---
+// --- Vet: vaccines and dewormings of a shared pet ---
 
-function sharedVaccinesPath(petId: string): string {
-  return `v1/shared/pets/${id(petId)}/vaccines`;
+function sharedDosesPath(kind: DoseKind, petId: string): string {
+  return `v1/shared/pets/${id(petId)}/${doseSegment(kind)}`;
 }
 
-export async function listSharedVaccines(petId: string): Promise<SharedVaccine[]> {
-  return dataOf(await api<ApiEnvelope<SharedVaccine[]>>(sharedVaccinesPath(petId)));
+export async function listSharedDoses(kind: DoseKind, petId: string): Promise<SharedVaccine[]> {
+  return dataOf(await api<ApiEnvelope<SharedVaccine[]>>(sharedDosesPath(kind, petId)));
 }
 
-export async function createSharedVaccine(petId: string, input: SharedVaccineInput): Promise<SharedVaccine> {
-  return dataOf(await api<ApiEnvelope<SharedVaccine>>(sharedVaccinesPath(petId), post(input)));
+export async function createSharedDose(kind: DoseKind, petId: string, input: SharedVaccineInput): Promise<SharedVaccine> {
+  return dataOf(await api<ApiEnvelope<SharedVaccine>>(sharedDosesPath(kind, petId), post(input)));
 }
 
-export async function updateSharedVaccine(petId: string, vaccineId: string, input: SharedVaccineInput): Promise<SharedVaccine> {
+export async function updateSharedDose(kind: DoseKind, petId: string, doseId: string, input: SharedVaccineInput): Promise<SharedVaccine> {
   return dataOf(
-    await api<ApiEnvelope<SharedVaccine>>(`${sharedVaccinesPath(petId)}/${id(vaccineId)}`, { method: "PUT", body: JSON.stringify(input) }),
+    await api<ApiEnvelope<SharedVaccine>>(`${sharedDosesPath(kind, petId)}/${id(doseId)}`, { method: "PUT", body: JSON.stringify(input) }),
   );
 }
 
+export async function deleteSharedDose(kind: DoseKind, petId: string, doseId: string): Promise<void> {
+  await api<unknown>(`${sharedDosesPath(kind, petId)}/${id(doseId)}`, { method: "DELETE" });
+}
+
+export async function uploadSharedDoseFile(
+  kind: DoseKind,
+  petId: string,
+  doseId: string,
+  file: DoseFileKind,
+  body: Blob & { name?: string },
+): Promise<void> {
+  const headers: Record<string, string> = { "X-Filename": encodeURIComponent(body.name || file) };
+  if (body.type) headers["Content-Type"] = body.type;
+  await api<unknown>(`${sharedDosesPath(kind, petId)}/${id(doseId)}/${file}`, { method: "PUT", body, headers });
+}
+
+export function sharedDoseFileUrl(kind: DoseKind, petId: string, doseId: string, file: DoseFileKind): string {
+  return `/api/backend/${sharedDosesPath(kind, petId)}/${id(doseId)}/${file}`;
+}
+
+export async function listSharedVaccines(petId: string): Promise<SharedVaccine[]> {
+  return listSharedDoses("vaccine", petId);
+}
+
+export async function createSharedVaccine(petId: string, input: SharedVaccineInput): Promise<SharedVaccine> {
+  return createSharedDose("vaccine", petId, input);
+}
+
+export async function updateSharedVaccine(petId: string, vaccineId: string, input: SharedVaccineInput): Promise<SharedVaccine> {
+  return updateSharedDose("vaccine", petId, vaccineId, input);
+}
+
 export async function deleteSharedVaccine(petId: string, vaccineId: string): Promise<void> {
-  await api<unknown>(`${sharedVaccinesPath(petId)}/${id(vaccineId)}`, { method: "DELETE" });
+  return deleteSharedDose("vaccine", petId, vaccineId);
 }
 
 export async function uploadSharedVaccineFile(
@@ -113,13 +147,11 @@ export async function uploadSharedVaccineFile(
   kind: VaccineFileKind,
   file: Blob & { name?: string },
 ): Promise<void> {
-  const headers: Record<string, string> = { "X-Filename": encodeURIComponent(file.name || kind) };
-  if (file.type) headers["Content-Type"] = file.type;
-  await api<unknown>(`${sharedVaccinesPath(petId)}/${id(vaccineId)}/${kind}`, { method: "PUT", body: file, headers });
+  return uploadSharedDoseFile("vaccine", petId, vaccineId, kind, file);
 }
 
 export function sharedVaccineFileUrl(petId: string, vaccineId: string, kind: VaccineFileKind): string {
-  return `/api/backend/${sharedVaccinesPath(petId)}/${id(vaccineId)}/${kind}`;
+  return sharedDoseFileUrl("vaccine", petId, vaccineId, kind);
 }
 
 // --- Accounts ---

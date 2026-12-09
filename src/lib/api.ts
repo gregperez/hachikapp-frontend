@@ -42,6 +42,7 @@ export function dataOf<T>(envelope: ApiEnvelope<T>): T {
 }
 
 const VACCINE_ROUTE = /^v1\/pets\/[^/]+\/vaccines(?:[/?]|$)/;
+const DEWORMING_ROUTE = /^v1\/pets\/[^/]+\/dewormings(?:[/?]|$)/;
 
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -64,14 +65,21 @@ export function errorMessage(error: unknown): string {
       "Tag not found": "No encontramos esta placa",
       "The pet already has 200 vaccine records": "Esta mascota ya tiene 200 registros de vacunas.",
       "The vaccine was updated by someone else": "Alguien más actualizó esta vacuna. Recarga para ver los cambios.",
+      "The pet already has 200 deworming records": "Esta mascota ya tiene 200 registros de desparasitantes.",
+      "The deworming was updated by someone else": "Alguien más actualizó este desparasitante. Recarga para ver los cambios.",
+      "Deworming contains invalid fields": "Revisa los datos marcados en el formulario.",
       "The file must be a PDF, JPEG or PNG": "El archivo debe ser PDF, JPEG o PNG.",
+      "The photo must be a JPEG or PNG": "La foto debe ser JPEG o PNG.",
       "The file is too large": "El archivo es demasiado grande.",
       "Location already shared": "Ya compartiste tu ubicación",
       "The requested resource was not found": "No encontramos lo que buscabas.",
     };
-    // The backend answers a missing or foreign vaccine with the generic 404 detail, so tell it apart by route.
+    // The backend answers a missing or foreign vaccine or deworming with the generic 404 detail, so tell it apart by route.
     if (error.status === 404 && error.message === "The requested resource was not found" && VACCINE_ROUTE.test(error.path || "")) {
       return "No encontramos esta vacuna";
+    }
+    if (error.status === 404 && error.message === "The requested resource was not found" && DEWORMING_ROUTE.test(error.path || "")) {
+      return "No encontramos este desparasitante";
     }
     if (translations[error.message]) return translations[error.message];
     if (error.status === 413) return "El archivo es demasiado grande.";

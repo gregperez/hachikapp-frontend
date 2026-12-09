@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { doseCalendarUrl, doseFileUrl } from "@/lib/doses";
 import { vaccineCalendarUrl, vaccineFileUrl } from "@/lib/vaccines";
 import type { Vaccine } from "@/lib/types";
 import { VACCINE_UPLOAD_FAILED_MESSAGE } from "./vaccine-form";
-import { PetVaccines } from "./pet-vaccines";
+import { PetDewormings, PetVaccines } from "./pet-vaccines";
 
 const PET = "2f1c5a0e-6a43-4f8e-9a51-0c2f3f9b7d11";
 
@@ -310,5 +311,124 @@ describe("PetVaccines", () => {
     fail = false;
     await userEvent.click(retry);
     expect(await screen.findByText(EMPTY)).toBeInTheDocument();
+  });
+});
+
+const INTERNAL = "Antiparasitario interno (comprimido o jarabe)";
+const COLLAR = "Collar antipulgas y garrapatas";
+const EMPTY_DEWORMINGS = "Aún no registras desparasitantes. Agrega el primero para que te avisemos cuando toque el siguiente.";
+
+/** A "YYYY-MM-DD" day `days` away from today (UTC calendar arithmetic, like the badges). */
+function dayFromToday(days: number): string {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  return new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+function dew(over: Partial<Vaccine> = {}): Vaccine {
+  return vac({ id: "d1", name: INTERNAL, periodKind: "months", periodValue: 3, nextDueOn: dayFromToday(60), ...over });
+}
+
+describe("PetDewormings", () => {
+  beforeEach(() => { calls = []; list = []; });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("shows the empty text in the #desparasitantes section", async () => {
+    stub();
+    render(<PetDewormings petId={PET} species="dog" />);
+    expect(await screen.findByText(EMPTY_DEWORMINGS)).toBeInTheDocument();
+    expect(document.getElementById("desparasitantes")).not.toBeNull();
+    expect(document.getElementById("vacunas")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Desparasitantes" })).toBeInTheDocument();
+    expect(calls[0].url).toBe(`/api/backend/v1/pets/${PET}/dewormings`);
+  });
+
+  it("shows each product with its badge and a folded history", async () => {
+    list = [
+      dew({ id: "new", appliedOn: "2026-02-01", nextDueOn: dayFromToday(60) }),
+      dew({ id: "old", appliedOn: "2025-11-01", status: "superseded", vetName: "Dra. Pérez" }),
+      dew({ id: "soon", name: COLLAR, nextDueOn: dayFromToday(5), status: "due_soon" }),
+      dew({ id: "today", name: "Interno y externo combinado", nextDueOn: dayFromToday(0), status: "due_soon" }),
+      dew({ id: "late", name: "Antiparasitario externo (pipeta o comprimido)", nextDueOn: dayFromToday(-3), status: "overdue" }),
+    ];
+    stub();
+    render(<PetDewormings petId={PET} species="dog" />);
+    expect(await screen.findByText(INTERNAL)).toBeInTheDocument();
+    expect(screen.getByText("Al día")).toBeInTheDocument();
+    expect(screen.getByText("Vence en 5 días")).toBeInTheDocument();
+    expect(screen.getByText("Vence hoy")).toBeInTheDocument();
+    expect(screen.getByText("Vencida hace 3 días").closest(".status-badge")).toHaveClass("danger");
+    expect(screen.queryByText(/Dra\. Pérez/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Ver aplicaciones anteriores (1)" }));
+    expect(screen.getByText(/Dra\. Pérez/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ocultar aplicaciones anteriores" }));
+    expect(screen.queryByText(/Dra\. Pérez/)).toBeNull();
+  });
+
+  it("deletes with inline confirmation", async () => {
+    list = [dew()];
+    stub();
+    render(<PetDewormings petId={PET} species="dog" />);
+    await screen.findByText(INTERNAL);
+    await userEvent.click(screen.getByRole("button", { name: `Eliminar ${INTERNAL}` }));
+    const group = screen.getByRole("group", { name: `Confirmar eliminación de ${INTERNAL}` });
+    expect(within(group).getByText("¿Eliminar este registro? No se puede deshacer.")).toBeInTheDocument();
+    list = [];
+    await userEvent.click(within(group).getByRole("button", { name: "Eliminar" }));
+    expect(await screen.findByText(EMPTY_DEWORMINGS)).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "DELETE")?.url).toBe(`/api/backend/v1/pets/${PET}/dewormings/d1`);
+  });
+
+  it("offers the calendar only with a next date and the photo, never a certificate", async () => {
+    list = [dew({ id: "a", hasPhoto: true }), dew({ id: "b", name: COLLAR, nextDueOn: undefined })];
+    stub();
+    render(<PetDewormings petId={PET} species="dog" />);
+    await screen.findByText(INTERNAL);
+    const calendar = screen.getAllByRole("link", { name: "Agregar al calendario" });
+    expect(calendar).toHaveLength(1);
+    expect(calendar[0]).toHaveAttribute("href", doseCalendarUrl("deworming", PET, "a"));
+    expect(calendar[0]).toHaveAttribute("download");
+    expect(screen.getByRole("link", { name: "Ver foto" })).toHaveAttribute("href", doseFileUrl("deworming", PET, "a", "photo"));
+    expect(screen.queryByRole("link", { name: "Ver certificado" })).toBeNull();
+  });
+
+  it("opens the form with Registrar desparasitante and reloads after saving", async () => {
+    stub();
+    render(<PetDewormings petId={PET} species="dog" />);
+    await screen.findByText(EMPTY_DEWORMINGS);
+    await userEvent.click(screen.getByRole("button", { name: "Registrar desparasitante" }));
+    expect(screen.queryByLabelText("Certificado")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Producto"), { target: { value: INTERNAL } });
+    list = [dew()];
+    await userEvent.click(screen.getByRole("button", { name: /Guardar/ }));
+    expect(await screen.findByText("Al día")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "POST")?.url).toBe(`/api/backend/v1/pets/${PET}/dewormings`);
+    expect(calls.filter((c) => c.method === "GET")).toHaveLength(2);
+  });
+
+  it("shows a signed application read-only", async () => {
+    list = [dew({ locked: true, recordedByLabel: "Dra. Vera Soto, Clínica Sur" })];
+    stub();
+    render(<PetDewormings petId={PET} species="dog" />);
+    await screen.findByText(INTERNAL);
+    expect(screen.getByText("Registrado por Dra. Vera Soto, Clínica Sur (verificado)")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: `Editar ${INTERNAL}` })).toBeNull();
+    expect(screen.queryByRole("button", { name: `Eliminar ${INTERNAL}` })).toBeNull();
+  });
+
+  it("scrolls to the section when the url hash is #desparasitantes", async () => {
+    const original = HTMLElement.prototype.scrollIntoView;
+    const scroll = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scroll;
+    const previous = window.location.hash;
+    window.location.hash = "#desparasitantes";
+    try {
+      stub();
+      render(<PetDewormings petId={PET} species="dog" />);
+      await screen.findByText(EMPTY_DEWORMINGS);
+      await waitFor(() => expect(scroll).toHaveBeenCalled());
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+      window.location.hash = previous;
+    }
   });
 });

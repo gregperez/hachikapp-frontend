@@ -2,12 +2,12 @@
 
 import { badgeTone } from "@/components/pet-vaccines";
 import { LoadingState, Notice } from "@/components/ui";
-import { VACCINE_UPLOAD_FAILED_MESSAGE, VaccineForm, type VaccineSavedResult } from "@/components/vaccine-form";
-import { deleteSharedVaccine, listSharedVaccines, sharedVaccineFileUrl } from "@/lib/access";
+import { DOSE_TEXT, VaccineForm, type VaccineSavedResult } from "@/components/vaccine-form";
+import { deleteSharedDose, listSharedDoses, sharedDoseFileUrl } from "@/lib/access";
 import { ApiError, errorMessage } from "@/lib/api";
+import { doseStatusLabel, todayInSantiago } from "@/lib/doses";
 import { formatDate } from "@/lib/format";
-import type { SharedVaccine } from "@/lib/types";
-import { todayInSantiago, vaccineStatusLabel } from "@/lib/vaccines";
+import type { DoseKind, SharedVaccine } from "@/lib/types";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -15,8 +15,16 @@ type FormState = { mode: "create" } | { mode: "edit"; vaccine: SharedVaccine } |
 
 const newestFirst = (a: SharedVaccine, b: SharedVaccine) => (a.appliedOn < b.appliedOn ? 1 : a.appliedOn > b.appliedOn ? -1 : 0);
 
-/** Vaccines of a patient as its vet sees them: every dose, and changes only on the doses this vet signed. */
-export function PatientVaccines({ petId, species }: { petId: string; species: string }) {
+type Props = {
+  /** Vaccine (default) or deworming. */
+  kind?: DoseKind;
+  petId: string;
+  species: string;
+};
+
+/** Vaccines or dewormings of a patient as its vet sees them: every dose, and changes only on the doses this vet signed. */
+export function PatientVaccines({ kind = "vaccine", petId, species }: Props) {
+  const text = DOSE_TEXT[kind];
   const [vaccines, setVaccines] = useState<SharedVaccine[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [deleteError, setDeleteError] = useState<{ id: string; message: string } | null>(null);
@@ -27,14 +35,14 @@ export function PatientVaccines({ petId, species }: { petId: string; species: st
 
   const load = useCallback(async () => {
     try {
-      const result = await listSharedVaccines(petId);
+      const result = await listSharedDoses(kind, petId);
       setVaccines(Array.isArray(result) ? [...result].sort(newestFirst) : []);
       setLoadError("");
     } catch (caught) {
       setLoadError(errorMessage(caught));
       setVaccines((current) => current ?? []);
     }
-  }, [petId]);
+  }, [kind, petId]);
 
   useEffect(() => {
     void load();
@@ -55,7 +63,7 @@ export function PatientVaccines({ petId, species }: { petId: string; species: st
     setBusy(true);
     clearMessages();
     try {
-      await deleteSharedVaccine(petId, vaccine.id);
+      await deleteSharedDose(kind, petId, vaccine.id);
       setConfirmId(null);
       await load();
     } catch (caught) {
@@ -74,7 +82,7 @@ export function PatientVaccines({ petId, species }: { petId: string; species: st
     // A failed upload reopens the saved dose in edit mode so the file can be retried right away.
     setForm(result.uploadFailed ? { mode: "edit", vaccine } : null);
     setDeleteError(null);
-    setBanner(result.uploadFailed ? result.uploadMessage ?? VACCINE_UPLOAD_FAILED_MESSAGE : "");
+    setBanner(result.uploadFailed ? result.uploadMessage ?? text.uploadFailed : "");
     void load();
   }
 
@@ -98,17 +106,17 @@ export function PatientVaccines({ petId, species }: { petId: string; species: st
     );
   }
 
-  if (!vaccines) return <section id="vacunas" className="panel"><LoadingState /></section>;
+  if (!vaccines) return <section id={text.sectionId} className="panel"><LoadingState /></section>;
 
   const today = todayInSantiago();
 
   return (
-    <section id="vacunas" className="panel pet-vaccines">
+    <section id={text.sectionId} className="panel pet-vaccines">
       <div className="panel-heading">
-        <div><h2>Vacunas</h2><p>Las dosis que registres quedan firmadas con tu nombre</p></div>
+        <div><h2>{text.title}</h2><p>{text.vetSubtitle}</p></div>
         {!form && (
           <button type="button" className="button primary compact" onClick={() => openForm({ mode: "create" })}>
-            <Plus size={16} /> Registrar vacuna
+            <Plus size={16} /> {text.register}
           </button>
         )}
       </div>
@@ -124,6 +132,7 @@ export function PatientVaccines({ petId, species }: { petId: string; species: st
         {form && (
           <div className="vaccine-form-wrap">
             <VaccineForm
+              kind={kind}
               signed
               key={form.mode === "edit" ? form.vaccine.id : "new"}
               petId={petId}
@@ -135,11 +144,11 @@ export function PatientVaccines({ petId, species }: { petId: string; species: st
           </div>
         )}
 
-        {!loadError && vaccines.length === 0 && <p className="pet-section-empty">Aún no hay vacunas registradas.</p>}
+        {!loadError && vaccines.length === 0 && <p className="pet-section-empty">{text.vetEmpty}</p>}
 
         <ul className="vaccine-list">
           {vaccines.map((vaccine) => {
-            const label = vaccine.status === "superseded" ? "Dosis anterior" : vaccineStatusLabel(vaccine, today);
+            const label = vaccine.status === "superseded" ? text.previous : doseStatusLabel(vaccine, today);
             const meta = [vaccine.vetName, vaccine.place].filter(Boolean).join(" · ");
             return (
               <li key={vaccine.id} className="vaccine-item">
@@ -148,17 +157,17 @@ export function PatientVaccines({ petId, species }: { petId: string; species: st
                     <strong>{vaccine.name}</strong>
                     <p>
                       {label && <span className={`status-badge ${badgeTone(label)}`}><i />{label}</span>}
-                      <span>Aplicada el {formatDate(`${vaccine.appliedOn}T12:00:00`)}</span>
+                      <span>{text.appliedOn} {formatDate(`${vaccine.appliedOn}T12:00:00`)}</span>
                       {vaccine.nextDueOn && <span>Próxima: {formatDate(`${vaccine.nextDueOn}T12:00:00`)}</span>}
                     </p>
                     {vaccine.locked && vaccine.recordedByLabel && (
-                      <p><span className="status-badge success"><i />Registrada por {vaccine.recordedByLabel} (verificada)</span></p>
+                      <p><span className="status-badge success"><i />{text.signedBy(vaccine.recordedByLabel)}</span></p>
                     )}
                     {meta && <p>{meta}</p>}
                     {(vaccine.hasPhoto || vaccine.hasCertificate) && (
                       <p className="vaccine-links">
-                        {vaccine.hasPhoto && <a className="vaccine-link" href={sharedVaccineFileUrl(petId, vaccine.id, "photo")} target="_blank" rel="noopener">Ver foto</a>}
-                        {vaccine.hasCertificate && <a className="vaccine-link" href={sharedVaccineFileUrl(petId, vaccine.id, "certificate")} target="_blank" rel="noopener">Ver certificado</a>}
+                        {vaccine.hasPhoto && <a className="vaccine-link" href={sharedDoseFileUrl(kind, petId, vaccine.id, "photo")} target="_blank" rel="noopener">Ver foto</a>}
+                        {vaccine.hasCertificate && <a className="vaccine-link" href={sharedDoseFileUrl(kind, petId, vaccine.id, "certificate")} target="_blank" rel="noopener">Ver certificado</a>}
                       </p>
                     )}
                   </div>
@@ -171,4 +180,9 @@ export function PatientVaccines({ petId, species }: { petId: string; species: st
       </div>
     </section>
   );
+}
+
+/** A patient's dewormings (#desparasitantes) as its vet sees them. */
+export function PatientDewormings(props: Omit<Props, "kind">) {
+  return <PatientVaccines {...props} kind="deworming" />;
 }

@@ -366,3 +366,163 @@ describe("VaccineForm signed by a vet", () => {
     expect(body).not.toHaveProperty("place");
   });
 });
+
+const INTERNAL = "Antiparasitario interno (comprimido o jarabe)";
+const EXTERNAL = "Antiparasitario externo (pipeta o comprimido)";
+const DEWORMING_UPLOAD_FAILED = "El desparasitante quedó guardado, pero no pudimos subir la foto. Inténtalo de nuevo desde Editar.";
+
+function renderDeworming(over: { species?: string; vaccine?: Vaccine; preparePhoto?: (file: File) => Promise<Blob> } = {}) {
+  const onSaved = vi.fn();
+  render(<VaccineForm kind="deworming" petId={PET} species="dog" onSaved={onSaved} onCancel={() => {}} {...over} />);
+  return { onSaved };
+}
+
+function optionsOf(label: string) {
+  return Array.from((screen.getByLabelText(label) as HTMLSelectElement).options).map((o) => o.text);
+}
+
+describe("VaccineForm for a deworming", () => {
+  beforeEach(() => { calls = []; });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("offers the suggested products plus Otro, without Dosis única nor a certificate", () => {
+    stub();
+    renderDeworming({ species: "cat" });
+    expect(optionsOf("Producto")).toEqual(["Elige un producto", INTERNAL, EXTERNAL, "Collar antipulgas y garrapatas", "Interno y externo combinado", "Otro"]);
+    expect(optionsOf("Periodicidad")).toEqual(["Cada N semanas", "Cada N meses", "Anual"]);
+    expect(screen.queryByLabelText("Certificado")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Foto")).toBeInTheDocument();
+    expect(screen.getByLabelText("Veterinario")).toBeInTheDocument();
+    expect(screen.getByLabelText("Lugar")).toBeInTheDocument();
+  });
+
+  it("offers only Otro for other species", () => {
+    stub();
+    renderDeworming({ species: "other" });
+    expect(optionsOf("Producto")).toEqual(["Otro"]);
+    expect(screen.getByLabelText("Nombre del producto")).toBeInTheDocument();
+  });
+
+  it("choosing a product proposes its period and computes the next application", async () => {
+    stub();
+    renderDeworming();
+    setDate("Fecha de aplicación", "2026-01-31");
+    await userEvent.selectOptions(screen.getByLabelText("Producto"), EXTERNAL);
+    expect((screen.getByLabelText("Periodicidad") as HTMLSelectElement).value).toBe("months");
+    expect((screen.getByLabelText("Número de meses") as HTMLInputElement).value).toBe("1");
+    expect(screen.getByTestId("next-due")).toHaveTextContent("28 de febrero de 2026");
+    await userEvent.selectOptions(screen.getByLabelText("Producto"), INTERNAL);
+    expect((screen.getByLabelText("Número de meses") as HTMLInputElement).value).toBe("3");
+    expect(screen.getByTestId("next-due")).toHaveTextContent("30 de abril de 2026");
+  });
+
+  it("does not override a period the user already changed", async () => {
+    stub();
+    renderDeworming();
+    await userEvent.selectOptions(screen.getByLabelText("Periodicidad"), "weeks");
+    await userEvent.type(screen.getByLabelText("Número de semanas"), "6");
+    await userEvent.selectOptions(screen.getByLabelText("Producto"), INTERNAL);
+    expect((screen.getByLabelText("Periodicidad") as HTMLSelectElement).value).toBe("weeks");
+    expect((screen.getByLabelText("Número de semanas") as HTMLInputElement).value).toBe("6");
+  });
+
+  it("posts the product to the deworming route with the proposed period", async () => {
+    stub();
+    const { onSaved } = renderDeworming();
+    setDate("Fecha de aplicación", "2026-12-01");
+    await userEvent.selectOptions(screen.getByLabelText("Producto"), "Collar antipulgas y garrapatas");
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`POST /api/backend/v1/pets/${PET}/dewormings`]);
+    expect(bodyOf(calls[0])).toEqual({ name: "Collar antipulgas y garrapatas", appliedOn: "2026-12-01", periodKind: "months", periodValue: 6 });
+  });
+
+  it("Cambiar fecha sets a manual date and Usar fecha calculada goes back to the computed one", async () => {
+    stub();
+    renderDeworming();
+    setDate("Fecha de aplicación", "2026-12-01");
+    await userEvent.selectOptions(screen.getByLabelText("Producto"), EXTERNAL);
+    await userEvent.click(screen.getByRole("button", { name: "Cambiar fecha" }));
+    setDate("Fecha de la próxima aplicación", "2026-12-20");
+    await userEvent.click(screen.getByRole("button", { name: "Usar fecha calculada" }));
+    expect(screen.getByTestId("next-due")).toHaveTextContent("1 de enero de 2027");
+    await userEvent.click(screen.getByRole("button", { name: "Cambiar fecha" }));
+    setDate("Fecha de la próxima aplicación", "2026-12-20");
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(bodyOf(calls[0]).nextDueOn).toBe("2026-12-20");
+  });
+
+  it("requires a product name and the period number before posting", async () => {
+    stub();
+    renderDeworming({ species: "other" });
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(screen.getByText("Completa este campo")).toBeInTheDocument();
+    expect(screen.getByText("Revisa el valor")).toBeInTheDocument();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("uploads the photo to the deworming route after saving", async () => {
+    stub();
+    const { onSaved } = renderDeworming({ preparePhoto: async () => new Blob(["jpg"], { type: "image/jpeg" }) });
+    await userEvent.selectOptions(screen.getByLabelText("Producto"), INTERNAL);
+    await userEvent.upload(screen.getByLabelText("Foto"), new File(["x"], "foto.png", { type: "image/png" }));
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      `POST /api/backend/v1/pets/${PET}/dewormings`,
+      `PUT /api/backend/v1/pets/${PET}/dewormings/vac-1/photo`,
+    ]);
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: "vac-1" }), { uploadFailed: false });
+  });
+
+  it("warns with the deworming text when the photo upload fails", async () => {
+    stub((call) => call.url.endsWith("/photo") ? problem(500, "boom") : undefined);
+    const { onSaved } = renderDeworming({ preparePhoto: async () => new Blob(["jpg"], { type: "image/jpeg" }) });
+    await userEvent.selectOptions(screen.getByLabelText("Producto"), INTERNAL);
+    await userEvent.upload(screen.getByLabelText("Foto"), new File(["x"], "foto.png", { type: "image/png" }));
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText(DEWORMING_UPLOAD_FAILED)).toBeInTheDocument();
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: "vac-1" }), { uploadFailed: true });
+  });
+
+  it("edits a deworming with its version, prefilled", async () => {
+    stub();
+    const { onSaved } = renderDeworming({ vaccine: saved({ name: EXTERNAL, periodKind: "months", periodValue: 1, hasPhoto: true }) });
+    expect((screen.getByLabelText("Producto") as HTMLSelectElement).value).toBe(EXTERNAL);
+    expect(screen.getByText("Ya tiene foto")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(calls[0].method).toBe("PUT");
+    expect(calls[0].url).toBe(`/api/backend/v1/pets/${PET}/dewormings/vac-1`);
+    expect(bodyOf(calls[0]).version).toBe(3);
+  });
+
+  it("signed by a vet: shared deworming routes, no vet fields", async () => {
+    stub();
+    const onSaved = vi.fn();
+    render(
+      <VaccineForm
+        kind="deworming"
+        signed
+        petId={PET}
+        species="dog"
+        onSaved={onSaved}
+        onCancel={() => {}}
+        preparePhoto={async () => new Blob(["jpg"], { type: "image/jpeg" })}
+      />,
+    );
+    expect(screen.queryByLabelText("Veterinario")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Lugar")).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Producto"), INTERNAL);
+    await userEvent.upload(screen.getByLabelText("Foto"), new File(["x"], "foto.png", { type: "image/png" }));
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      `POST /api/backend/v1/shared/pets/${PET}/dewormings`,
+      `PUT /api/backend/v1/shared/pets/${PET}/dewormings/vac-1/photo`,
+    ]);
+    const body = bodyOf(calls[0]);
+    expect(body).toEqual({ name: INTERNAL, appliedOn: body.appliedOn, periodKind: "months", periodValue: 3 });
+  });
+});

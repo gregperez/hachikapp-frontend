@@ -291,6 +291,8 @@ export type NotificationPayload = {
   tagCode?: string;
   scannedAt?: string;
   vaccineName?: string;
+  /** Deworming reminders name the product here instead of vaccineName. */
+  productName?: string;
   dueOn?: string;
   appliedOn?: string;
   place?: string;
@@ -307,9 +309,23 @@ export type NotificationPayload = {
 
 export type AppNotification = {
   id: string;
-  kind: "tag_scanned" | "location_shared" | "finder_message" | "phone_revealed" | "vaccine_due_soon" | "vaccine_due" | "vaccine_overdue" | "access_requested" | "access_decided" | "walker_comment";
+  kind:
+    | "tag_scanned"
+    | "location_shared"
+    | "finder_message"
+    | "phone_revealed"
+    | "vaccine_due_soon"
+    | "vaccine_due"
+    | "vaccine_overdue"
+    | "deworming_due_soon"
+    | "deworming_due"
+    | "deworming_overdue"
+    | "access_requested"
+    | "access_decided"
+    | "walker_comment";
   petId: string;
   tagId?: string;
+  /** The dose of a vaccine or deworming reminder. */
   vaccineId?: string;
   scanId?: string;
   payload: NotificationPayload;
@@ -323,6 +339,9 @@ export type FinderMessageInput = {
   finderPhone?: string;
   website?: string;
 };
+
+/** Vaccines and dewormings share the dose shape (Vaccine, SharedVaccine); a deworming's name is its product. */
+export type DoseKind = "vaccine" | "deworming";
 
 export type VaccinePeriodKind = "single" | "weeks" | "months" | "yearly";
 export type VaccineStatus = "superseded" | "single" | "overdue" | "due_soon" | "up_to_date";
