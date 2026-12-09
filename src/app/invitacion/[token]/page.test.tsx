@@ -37,6 +37,11 @@ function problem(status: number, detail: string, code?: string) {
 type Call = { url: string; method: string; body?: unknown };
 let calls: Call[];
 let acceptAnswer: () => Response;
+let configAnswer: () => Response;
+
+function config(passwordMinLength: number) {
+  return new Response(JSON.stringify({ status: 200, message: "Ok", data: { signupEnabled: false, passwordMinLength } }), { status: 200, headers: { "Content-Type": "application/json" } });
+}
 
 const realFetch = globalThis.fetch;
 
@@ -44,6 +49,7 @@ function renderPage() {
   globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const call: Call = { url: String(url), method: init?.method ?? "GET", body: init?.body };
     calls.push(call);
+    if (call.url === "/api/backend/v1/public/config" && call.method === "GET") return configAnswer();
     if (call.url === "/api/backend/v1/invitations/accept" && call.method === "POST") return acceptAnswer();
     return problem(401, "Unauthorized");
   }) as unknown as typeof fetch;
@@ -63,17 +69,28 @@ describe("InvitationPage", () => {
   beforeEach(() => {
     calls = [];
     acceptAnswer = () => new Response(null, { status: 204 });
+    configAnswer = () => config(8);
   });
   afterEach(() => {
     globalThis.fetch = realFetch;
   });
 
-  it("works without a session: it asks for nothing but the acceptance", async () => {
+  it("works without a session: it asks for nothing but the public config and the acceptance", async () => {
     renderPage();
     expect(screen.getByRole("heading", { name: "Crea tu contraseña" })).toBeInTheDocument();
     await fill(GOOD);
     await screen.findByText("Cuenta activada");
-    expect(calls.map((call) => call.url)).toEqual(["/api/backend/v1/invitations/accept"]);
+    expect(calls.map((call) => call.url)).toEqual(["/api/backend/v1/public/config", "/api/backend/v1/invitations/accept"]);
+  });
+
+  it("shows and applies the minimum length from the public config", async () => {
+    configAnswer = () => config(20);
+    renderPage();
+    expect(await screen.findByText("Entre 20 y 128 caracteres")).toBeInTheDocument();
+    // 19 characters: enough for the default of 8, short for the live 20.
+    await fill("Huellas-Felices-202");
+    expect(await screen.findByText("La contraseña no cumple los requisitos indicados.")).toBeInTheDocument();
+    expect(acceptCalls()).toHaveLength(0);
   });
 
   it("sends the token from the route with the password and links to the login", async () => {

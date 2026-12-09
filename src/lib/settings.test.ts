@@ -3,7 +3,9 @@ import {
   DEFAULT_PUBLIC_SETTINGS,
   emptyAppSettings,
   isAllowedLogoUrl,
+  parsePasswordMinLength,
   parsePreferences,
+  readPasswordMinLength,
   resolveLocale,
   resolveTheme,
   settingsEqual,
@@ -61,5 +63,34 @@ describe("preferences and branding helpers", () => {
     expect(empty.signupEnabled).toBe(false);
     expect(settingsEqual(empty, { ...empty })).toBe(true);
     expect(settingsEqual(empty, { ...empty, signupEnabled: true })).toBe(false);
+  });
+});
+
+describe("parsePasswordMinLength", () => {
+  it("starts empty settings at the default minimum of 8", () => {
+    expect(emptyAppSettings().passwordMinLength).toBe(8);
+  });
+
+  it("accepts whole numbers from 8 to 64", () => {
+    expect(parsePasswordMinLength("8")).toBe(8);
+    expect(parsePasswordMinLength(" 12 ")).toBe(12);
+    expect(parsePasswordMinLength("64")).toBe(64);
+  });
+
+  it("rejects values out of range or not whole numbers", () => {
+    for (const text of ["7", "65", "0", "-8", "", "  ", "12.5", "1e1", "abc", "12a"]) {
+      expect(parsePasswordMinLength(text)).toBeNull();
+    }
+  });
+});
+
+describe("readPasswordMinLength", () => {
+  it("keeps a JSON integer from 8 to 64", () => {
+    expect(readPasswordMinLength(8)).toBe(8);
+    expect(readPasswordMinLength(64)).toBe(64);
+  });
+
+  it("gives 8 for a missing, malformed or out-of-range value", () => {
+    for (const value of [undefined, null, "12", 12.5, 7, 65, true]) expect(readPasswordMinLength(value)).toBe(8);
   });
 });

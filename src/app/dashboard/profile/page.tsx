@@ -7,6 +7,7 @@ import { useSession } from "@/components/session-provider";
 import { useSettings } from "@/components/settings-provider";
 import { api, errorMessage } from "@/lib/api";
 import { initials } from "@/lib/format";
+import { usePasswordMinLength } from "@/lib/password-policy";
 import { ALLOWED_LOCALES } from "@/lib/settings";
 import { KeyRound, LockKeyhole, Mail, Palette, Save, ShieldCheck, UserRound } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
@@ -21,6 +22,7 @@ export default function ProfilePage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
+  const passwordMinLength = usePasswordMinLength();
 
   useEffect(() => setName(user?.name || ""), [user]);
   useEffect(() => {
@@ -51,7 +53,7 @@ export default function ProfilePage() {
   async function changePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPasswordNotice(null);
-    if (!visiblePasswordChecks(newPassword, user?.name, user?.email).valid) {
+    if (!visiblePasswordChecks(newPassword, user?.name, user?.email, passwordMinLength).valid) {
       setPasswordNotice({ message: "La contraseña nueva no cumple los requisitos indicados.", kind: "error" });
       return;
     }
@@ -98,10 +100,10 @@ export default function ProfilePage() {
           <form className="modal-form" onSubmit={changePassword}>
             <label>Contraseña actual<input name="currentPassword" type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} autoComplete="current-password" required /></label>
             <div className="form-grid two-columns">
-              <label>Nueva contraseña<input name="newPassword" type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} minLength={15} maxLength={128} autoComplete="new-password" required /></label>
-              <label>Confirmar contraseña<input name="confirmation" type="password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} minLength={15} maxLength={128} autoComplete="new-password" required /></label>
+              <label>Nueva contraseña<input name="newPassword" type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} minLength={passwordMinLength} maxLength={128} autoComplete="new-password" required /></label>
+              <label>Confirmar contraseña<input name="confirmation" type="password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} minLength={passwordMinLength} maxLength={128} autoComplete="new-password" required /></label>
             </div>
-            <PasswordPolicy password={newPassword} name={user?.name} email={user?.email} />
+            <PasswordPolicy password={newPassword} name={user?.name} email={user?.email} minLength={passwordMinLength} />
             <p className="form-hint">El cambio revocará las demás sesiones activas.</p>
             <div className="form-submit"><button className="button primary"><KeyRound size={17} /> Actualizar contraseña</button></div>
           </form>
