@@ -4,6 +4,7 @@ import { PasswordPolicy, visiblePasswordChecks } from "@/components/password-pol
 import { Notice } from "@/components/ui";
 import { acceptInvitation } from "@/lib/access";
 import { ApiError, errorMessage } from "@/lib/api";
+import { usePasswordMinLength } from "@/lib/password-policy";
 import { ArrowRight, CheckCircle2, KeyRound } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -23,6 +24,7 @@ export default function InvitationPage() {
   const params = useParams<{ token: string }>();
   const token = (Array.isArray(params.token) ? params.token[0] : params.token) ?? "";
 
+  const passwordMinLength = usePasswordMinLength();
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState("");
@@ -33,7 +35,7 @@ export default function InvitationPage() {
     event.preventDefault();
     if (sending) return;
     setError("");
-    if (!visiblePasswordChecks(password).valid) {
+    if (!visiblePasswordChecks(password, "", "", passwordMinLength).valid) {
       setError(POLICY_UNMET);
       return;
     }
@@ -89,7 +91,7 @@ export default function InvitationPage() {
           autoComplete="new-password"
           onChange={(event) => setConfirmation(event.target.value)}
         />
-        <PasswordPolicy password={password} />
+        <PasswordPolicy password={password} minLength={passwordMinLength} />
         <button type="submit" className="button primary public-action" disabled={sending}>
           {sending ? <><span className="spinner" /> Activando…</> : <><KeyRound size={16} /> Activar mi cuenta</>}
         </button>

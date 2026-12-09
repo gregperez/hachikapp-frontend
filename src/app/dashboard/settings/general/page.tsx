@@ -6,7 +6,18 @@ import { useSession } from "@/components/session-provider";
 import { useSettings } from "@/components/settings-provider";
 import { ApiError, api, dataOf, errorMessage } from "@/lib/api";
 import { canAccess } from "@/lib/permissions";
-import { ALLOWED_LOCALES, DEFAULT_PUBLIC_SETTINGS, emptyAppSettings, settingsEqual, validateSettingsDraft } from "@/lib/settings";
+import {
+  ALLOWED_LOCALES,
+  DEFAULT_PASSWORD_MIN_LENGTH,
+  DEFAULT_PUBLIC_SETTINGS,
+  MAX_PASSWORD_MIN_LENGTH,
+  PASSWORD_MIN_LENGTH_ERROR,
+  emptyAppSettings,
+  parsePasswordMinLength,
+  readPasswordMinLength,
+  settingsEqual,
+  validateSettingsDraft,
+} from "@/lib/settings";
 import { ENTITY_IDS, type ApiEnvelope, type ApiProblem, type AppSettings } from "@/lib/types";
 import { Eye, Save, Settings2 } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useId, useState } from "react";
@@ -21,6 +32,13 @@ function fieldErrorsFromProblem(problem?: ApiProblem): Record<string, string> {
   return errors;
 }
 
+/** The domain's 422 for an out-of-range or non-integer minimum names the key in its detail. */
+function isPasswordMinLengthProblem(problem?: ApiProblem): boolean {
+  return /passwordMinLength/.test(problem?.detail || "");
+}
+
+const FIELDS_SHOWN_INLINE = ["displayName", "logoUrl", "defaultLocale", "passwordMinLength"];
+
 export default function GeneralSettingsPage() {
   const { user } = useSession();
   const { refresh: refreshBranding } = useSettings();
@@ -28,21 +46,32 @@ export default function GeneralSettingsPage() {
   const canUpdate = canAccess(user, { entity: ENTITY_IDS.SETTINGS, action: "update" });
   const [current, setCurrent] = useState<AppSettings>(emptyAppSettings());
   const [draft, setDraft] = useState<AppSettings>(emptyAppSettings());
+  /** Typed as text so an empty or partial value can be shown and rejected; parsed on save. */
+  const [minLengthText, setMinLengthText] = useState(String(DEFAULT_PASSWORD_MIN_LENGTH));
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ message: string; kind: "success" | "error" } | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const signupLabelId = useId();
   const signupNoteId = useId();
-  const dirty = !settingsEqual(current, draft);
+  const minLengthLabelId = useId();
+  const minLengthNoteId = useId();
+  const minLengthErrorId = useId();
+  const dirty = !settingsEqual(current, draft) || minLengthText.trim() !== String(current.passwordMinLength);
+
+  /** Seeds the form from an API answer. An older backend sends no passwordMinLength: 8 then, and it stays out of the PUT. */
+  const show = useCallback((answer: AppSettings) => {
+    const data = { ...answer, passwordMinLength: readPasswordMinLength(answer.passwordMinLength) };
+    setCurrent(data);
+    setDraft(data);
+    setMinLengthText(String(data.passwordMinLength));
+  }, []);
 
   const load = useCallback(async (keepNotice = false) => {
     setLoading(true);
     try {
       const envelope = await api<ApiEnvelope<AppSettings>>("v1/settings");
-      const data = dataOf(envelope);
-      setCurrent(data);
-      setDraft(data);
+      show(dataOf(envelope));
       if (!keepNotice) setNotice(null);
       setFieldErrors({});
     } catch (caught) {
@@ -50,7 +79,7 @@ export default function GeneralSettingsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [show]);
 
   useEffect(() => {
     if (!canRead) return;
@@ -82,7 +111,9 @@ export default function GeneralSettingsPage() {
   async function save(event: FormEvent) {
     event.preventDefault();
     const local = validateSettingsDraft(draft);
-    if (Object.keys(local).length > 0) {
+    const passwordMinLength = parsePasswordMinLength(minLengthText);
+    if (passwordMinLength === null) local.passwordMinLength = PASSWORD_MIN_LENGTH_ERROR;
+    if (Object.keys(local).length > 0 || passwordMinLength === null) {
       setFieldErrors(local);
       return;
     }
@@ -98,17 +129,20 @@ export default function GeneralSettingsPage() {
           defaultLocale: draft.defaultLocale,
           // Sent only when toggled, so saving other fields never pins the stored switch.
           ...(draft.signupEnabled !== current.signupEnabled ? { signupEnabled: draft.signupEnabled } : {}),
+          // Same rule: an unchanged minimum is left out and the stored value kept.
+          ...(passwordMinLength !== current.passwordMinLength ? { passwordMinLength } : {}),
         }),
       });
-      const saved = dataOf(envelope);
-      setCurrent(saved);
-      setDraft(saved);
+      show(dataOf(envelope));
       setNotice({ message: "La configuración se actualizó.", kind: "success" });
       await refreshBranding();
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) {
         setNotice({ message: "Alguien actualizó la configuración. Recargamos la versión actual.", kind: "error" });
         await load(true);
+      } else if (caught instanceof ApiError && caught.status === 422 && isPasswordMinLengthProblem(caught.problem)) {
+        setFieldErrors({ passwordMinLength: PASSWORD_MIN_LENGTH_ERROR });
+        setNotice({ message: "Revisa el largo mínimo de contraseña.", kind: "error" });
       } else if (caught instanceof ApiError && caught.status === 422) {
         setFieldErrors(fieldErrorsFromProblem(caught.problem));
         setNotice({ message: errorMessage(caught), kind: "error" });
@@ -123,6 +157,7 @@ export default function GeneralSettingsPage() {
   function discard() {
     if (dirty && !window.confirm("Hay cambios sin guardar. ¿Descartarlos?")) return;
     setDraft(current);
+    setMinLengthText(String(current.passwordMinLength));
     setFieldErrors({});
   }
 
@@ -145,7 +180,8 @@ export default function GeneralSettingsPage() {
       ) : (
         <div className="settings-layout">
           <section className="panel form-panel">
-            <form className="modal-form" onSubmit={save}>
+            {/* noValidate: validateSettingsDraft and the minimum check give the Spanish messages the native bubbles would hide. */}
+            <form className="modal-form" onSubmit={save} noValidate>
               <label>
                 Nombre visible
                 <input
@@ -178,6 +214,24 @@ export default function GeneralSettingsPage() {
                 </select>
                 {fieldErrors.defaultLocale && <span className="field-error">{fieldErrors.defaultLocale}</span>}
               </label>
+              <label>
+                <span id={minLengthLabelId}>Largo mínimo de contraseña</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={DEFAULT_PASSWORD_MIN_LENGTH}
+                  max={MAX_PASSWORD_MIN_LENGTH}
+                  step={1}
+                  value={minLengthText}
+                  onChange={(event) => setMinLengthText(event.target.value)}
+                  disabled={!canUpdate}
+                  aria-labelledby={minLengthLabelId}
+                  aria-describedby={fieldErrors.passwordMinLength ? `${minLengthNoteId} ${minLengthErrorId}` : minLengthNoteId}
+                  aria-invalid={fieldErrors.passwordMinLength ? true : undefined}
+                />
+                <small id={minLengthNoteId}>Aplica a registro, restablecer, invitaciones y cambios de contraseña.</small>
+                {fieldErrors.passwordMinLength && <span className="field-error" id={minLengthErrorId}>{fieldErrors.passwordMinLength}</span>}
+              </label>
               <div className="checkbox-list">
                 <label className="checkbox-card">
                   <input
@@ -194,7 +248,7 @@ export default function GeneralSettingsPage() {
                   </span>
                 </label>
               </div>
-              {Object.entries(fieldErrors).filter(([field]) => !["displayName", "logoUrl", "defaultLocale"].includes(field)).map(([field, message]) => (
+              {Object.entries(fieldErrors).filter(([field]) => !FIELDS_SHOWN_INLINE.includes(field)).map(([field, message]) => (
                 <p key={field} className="field-error">{field}: {message}</p>
               ))}
               <p className="form-hint">Versión {current.version}. Un conflicto 409 recarga el formulario.</p>

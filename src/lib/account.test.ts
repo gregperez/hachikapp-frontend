@@ -28,28 +28,37 @@ afterEach(() => {
 
 describe("getPublicConfig", () => {
   it("reads the public switches with GET", async () => {
-    const fetchMock = stubFetch(200, { status: 200, message: "Ok", data: { signupEnabled: true } });
-    expect(await getPublicConfig()).toEqual({ signupEnabled: true });
+    const fetchMock = stubFetch(200, { status: 200, message: "Ok", data: { signupEnabled: true, passwordMinLength: 12 } });
+    expect(await getPublicConfig()).toEqual({ signupEnabled: true, passwordMinLength: 12 });
     expect(lastCall(fetchMock)).toEqual({ url: "/api/backend/v1/public/config", method: "GET", body: undefined });
   });
 
   it("reports signup disabled when the backend says so", async () => {
-    stubFetch(200, { status: 200, message: "Ok", data: { signupEnabled: false } });
-    expect(await getPublicConfig()).toEqual({ signupEnabled: false });
+    stubFetch(200, { status: 200, message: "Ok", data: { signupEnabled: false, passwordMinLength: 8 } });
+    expect(await getPublicConfig()).toEqual({ signupEnabled: false, passwordMinLength: 8 });
   });
 
-  it("treats any failure as signup disabled", async () => {
+  it("treats any failure as signup disabled with the default minimum of 8", async () => {
     stubFetch(500, { title: "Internal", status: 500 });
-    expect(await getPublicConfig()).toEqual({ signupEnabled: false });
+    expect(await getPublicConfig()).toEqual({ signupEnabled: false, passwordMinLength: 8 });
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("network down")));
-    expect(await getPublicConfig()).toEqual({ signupEnabled: false });
+    expect(await getPublicConfig()).toEqual({ signupEnabled: false, passwordMinLength: 8 });
   });
 
   it("only enables signup on a literal true", async () => {
     stubFetch(200, { status: 200, message: "Ok", data: { signupEnabled: "yes" } });
-    expect(await getPublicConfig()).toEqual({ signupEnabled: false });
+    expect(await getPublicConfig()).toEqual({ signupEnabled: false, passwordMinLength: 8 });
     stubFetch(200, null);
-    expect(await getPublicConfig()).toEqual({ signupEnabled: false });
+    expect(await getPublicConfig()).toEqual({ signupEnabled: false, passwordMinLength: 8 });
+  });
+
+  it("uses 8 when the minimum is missing, not a whole number or out of 8-64", async () => {
+    for (const passwordMinLength of [undefined, null, "12", 12.5, 7, 65, true]) {
+      stubFetch(200, { status: 200, message: "Ok", data: { signupEnabled: true, passwordMinLength } });
+      expect(await getPublicConfig()).toEqual({ signupEnabled: true, passwordMinLength: 8 });
+    }
+    stubFetch(200, { status: 200, message: "Ok", data: { signupEnabled: true, passwordMinLength: 64 } });
+    expect(await getPublicConfig()).toEqual({ signupEnabled: true, passwordMinLength: 64 });
   });
 });
 

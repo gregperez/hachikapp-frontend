@@ -14,10 +14,15 @@ export const DEFAULT_PREFERENCES: PersonalPreferences = {
   timeZone: "",
 };
 
+/** Minimum password length when Ajustes has none or it cannot be read; also the lowest allowed. */
+export const DEFAULT_PASSWORD_MIN_LENGTH = 8;
+export const MAX_PASSWORD_MIN_LENGTH = 64;
+export const PASSWORD_MIN_LENGTH_ERROR = `Usa un número entero entre ${DEFAULT_PASSWORD_MIN_LENGTH} y ${MAX_PASSWORD_MIN_LENGTH}.`;
+
 export const PREFERENCES_STORAGE_KEY = "base-console.preferences";
 
 export function emptyAppSettings(): AppSettings {
-  return { ...DEFAULT_PUBLIC_SETTINGS, version: 1, signupEnabled: false };
+  return { ...DEFAULT_PUBLIC_SETTINGS, version: 1, signupEnabled: false, passwordMinLength: DEFAULT_PASSWORD_MIN_LENGTH };
 }
 
 type EditableSettings = Pick<AppSettings, "displayName" | "logoUrl" | "defaultLocale" | "signupEnabled">;
@@ -59,6 +64,23 @@ export function validateSettingsDraft(draft: Pick<AppSettings, "displayName" | "
   if (!isAllowedLogoUrl(draft.logoUrl)) errors.logoUrl = "Usa una URL https o una ruta que empiece por /.";
   if (!isAllowedLocale(draft.defaultLocale)) errors.defaultLocale = "El idioma no está soportado.";
   return errors;
+}
+
+/**
+ * A minimum password length received from the API: a JSON integer from 8 to 64, else 8. Covers a
+ * backend that predates the setting (key missing) as well as a malformed value.
+ */
+export function readPasswordMinLength(value: unknown): number {
+  const valid = typeof value === "number" && Number.isInteger(value) && value >= DEFAULT_PASSWORD_MIN_LENGTH && value <= MAX_PASSWORD_MIN_LENGTH;
+  return valid ? value : DEFAULT_PASSWORD_MIN_LENGTH;
+}
+
+/** The minimum password length typed in Ajustes: a whole number from 8 to 64, else null. */
+export function parsePasswordMinLength(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const value = Number(trimmed);
+  return value >= DEFAULT_PASSWORD_MIN_LENGTH && value <= MAX_PASSWORD_MIN_LENGTH ? value : null;
 }
 
 export function parsePreferences(raw: string | null): PersonalPreferences {
