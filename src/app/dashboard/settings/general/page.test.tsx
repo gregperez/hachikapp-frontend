@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "@/components/session-provider";
@@ -84,6 +84,8 @@ describe("GeneralSettingsPage", () => {
     user = makeUser();
     renderPage();
     await waitFor(() => expect(calls.some((call) => call.url === "/api/backend/v1/users/me")).toBe(true));
+    // Let the /users/me response settle so the page renders with the loaded user.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
     expect(await screen.findByText("No tienes permiso para consultar la configuración general.")).toBeInTheDocument();
     expect(settingsCalls()).toHaveLength(0);
   });
@@ -130,7 +132,7 @@ describe("GeneralSettingsPage", () => {
     expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
   });
 
-  it("always sends signupEnabled, also when only the name changes", async () => {
+  it("omits signupEnabled when only the name changes", async () => {
     const actor = userEvent.setup();
     putAnswer = () => json({ ...remoteSettings, displayName: "Nueva", version: 4 });
     renderPage();
@@ -139,7 +141,25 @@ describe("GeneralSettingsPage", () => {
     await actor.type(name, "Nueva");
     await actor.click(screen.getByRole("button", { name: "Guardar" }));
     expect(await screen.findByText("La configuración se actualizó.")).toBeInTheDocument();
-    expect(lastPutBody()).toMatchObject({ displayName: "Nueva", signupEnabled: false });
+    expect(lastPutBody()).toEqual({ version: 3, displayName: "Nueva", logoUrl: "", defaultLocale: "en" });
+    expect(lastPutBody()).not.toHaveProperty("signupEnabled");
+  });
+
+  it("omits signupEnabled when the checkbox is toggled back to the loaded value", async () => {
+    const actor = userEvent.setup();
+    putAnswer = () => json({ ...remoteSettings, displayName: "Nueva", version: 4 });
+    renderPage();
+    const signup = await screen.findByRole("checkbox", { name: SIGNUP_LABEL });
+    await actor.click(signup);
+    await actor.click(signup);
+    expect(signup).not.toBeChecked();
+    const name = screen.getByDisplayValue("Acme Console");
+    await actor.clear(name);
+    await actor.type(name, "Nueva");
+    await actor.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("La configuración se actualizó.")).toBeInTheDocument();
+    expect(lastPutBody()).not.toHaveProperty("signupEnabled");
+    expect(lastPutBody()).toMatchObject({ displayName: "Nueva" });
   });
 
   it("shows field errors on 422, including signupEnabled", async () => {
