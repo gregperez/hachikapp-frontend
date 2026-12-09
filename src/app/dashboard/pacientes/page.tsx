@@ -15,7 +15,8 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 const REQUEST_ACK = "Si el chip existe, avisamos a sus dueños. Te llegará un aviso cuando respondan.";
 const TOO_MANY = "Demasiados intentos, intenta más tarde";
 const CHIP_LENGTH = "El número de chip tiene entre 9 y 15 dígitos (normalmente 15).";
-const SUSPENDED = "Tu cuenta de veterinario está suspendida. Contacta al administrador.";
+/** A never-verified vet and a suspended one both have verified === false: one neutral text serves both. */
+const UNVERIFIED = "Tu cuenta de veterinario no está verificada. Un administrador debe verificarla.";
 
 export default function PatientsPage() {
   const { user } = useSession();
@@ -37,12 +38,12 @@ export default function PatientsPage() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const suspended = user?.verified === false;
+  const unverified = user?.verified === false;
 
   return (
     <>
       <PageHeader eyebrow="VETERINARIA" title="Mis pacientes" description="Las mascotas cuyos dueños te dieron acceso." />
-      {suspended && <Notice message={SUSPENDED} kind="error" />}
+      {unverified && <Notice message={UNVERIFIED} kind="error" />}
       <Notice message={error} kind="error" />
 
       <ChipRequest />

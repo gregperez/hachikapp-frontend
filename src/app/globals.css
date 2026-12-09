@@ -344,6 +344,8 @@ select:disabled { color: var(--muted-2); background: var(--subtle); }
 .google-button { gap: 10px; }
 .google-g { font-size: 16px; font-weight: 800; background: conic-gradient(from -45deg, #4285f4 0 25%, #34a853 0 50%, #fbbc05 0 75%, #ea4335 0); color: transparent; background-clip: text; }
 .login-note { margin: 24px 0 0; color: var(--muted-2); font-size: 9px; text-align: center; }
+.login-links { display: flex; justify-content: space-between; gap: 12px; margin: 14px 0 0; font-size: 12px; }
+.login-resend { display: grid; gap: 10px; margin-bottom: 16px; }
 .callback-page { min-height: 100vh; display: grid; place-items: center; padding: 25px; background: radial-gradient(circle at 50% 0, var(--primary-soft), var(--subtle) 45%); }
 .callback-card { width: min(420px, 100%); padding: 42px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 20px 60px rgb(47 57 51 / 10%); text-align: center; }
 .callback-card h1 { margin: 23px 0 8px; font-size: 23px; }
@@ -713,3 +715,10 @@ html[data-theme="dark"] .notification-badge { color: var(--ink); }
 .invitation > p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
 .invitation .public-form { gap: 10px; }
 .invitation-done-icon { justify-self: center; color: var(--green); }
+.signup-types { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 4px; padding: 0; border: 0; }
+.signup-types legend { margin-bottom: 8px; color: var(--ink); font-size: 14px; font-weight: 700; }
+.public-form .signup-type { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px; border: 1px solid var(--line-strong); border-radius: 12px; cursor: pointer; font-weight: 650; }
+.public-form .signup-type input { width: auto; min-height: 0; }
+.signup-type.selected { border-color: var(--primary-ink); background: var(--primary-soft); }
+.signup-type:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.signup-login { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }

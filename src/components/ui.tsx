@@ -48,9 +48,16 @@ export function Modal({ open, title, description, children, onClose }: {
   );
 }
 
-export function Notice({ message, kind = "success" }: { message?: string; kind?: "success" | "error" }) {
+export function Notice({ message, kind = "success", role, id }: {
+  message?: string;
+  kind?: "success" | "error";
+  /** "alert" makes screen readers announce the message as soon as it appears. */
+  role?: "alert" | "status";
+  /** Lets a field point at the message with aria-describedby. */
+  id?: string;
+}) {
   if (!message) return null;
-  return <div className={`notice ${kind}`}>{message}</div>;
+  return <div className={`notice ${kind}`} role={role} id={id}>{message}</div>;
 }
 
 export function LoadingState() {

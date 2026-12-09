@@ -2,10 +2,18 @@
 
 import { BrandMark } from "@/components/brand-mark";
 import { useSettings } from "@/components/settings-provider";
-import { api, errorMessage } from "@/lib/api";
-import { ArrowRight, CheckCircle2, Eye, EyeOff, LockKeyhole } from "lucide-react";
+import { Notice } from "@/components/ui";
+import { getPublicConfig, resendVerification } from "@/lib/account";
+import { api, ApiError, errorMessage } from "@/lib/api";
+import { ArrowRight, CheckCircle2, Eye, EyeOff, LockKeyhole, MailCheck } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, Suspense, useState } from "react";
+import { FormEvent, Suspense, useEffect, useState } from "react";
+
+const EMAIL_NOT_VERIFIED = "Confirma tu correo antes de iniciar sesión. Revisa el enlace que te enviamos.";
+const RESEND_SENT = "Si el correo es válido, te enviamos un nuevo enlace.";
+/** Shown when no new link can be requested: resend-verification only exists while signup is enabled. */
+const NOT_VERIFIED_NO_RESEND = "Tu correo aún no está verificado. Revisa tu bandeja de entrada.";
 
 function LoginForm() {
   const [email, setEmail] = useState("");
@@ -13,13 +21,30 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [signupEnabled, setSignupEnabled] = useState(false);
+  /** Set when the right password met an unverified email: offers a new verification link. */
+  const [unverifiedEmail, setUnverifiedEmail] = useState("");
+  const [resending, setResending] = useState(false);
+  const [resendNotice, setResendNotice] = useState("");
   const router = useRouter();
   const params = useSearchParams();
   const { settings } = useSettings();
 
+  useEffect(() => {
+    let active = true;
+    void getPublicConfig().then((config) => {
+      if (active) setSignupEnabled(config.signupEnabled);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError("");
+    setUnverifiedEmail("");
+    setResendNotice("");
     setSubmitting(true);
     try {
       await api("v1/auth/login", {
@@ -29,9 +54,39 @@ function LoginForm() {
       router.replace(params.get("from") || "/dashboard");
       router.refresh();
     } catch (caught) {
-      setError(errorMessage(caught));
+      if (caught instanceof ApiError && caught.problem?.code === "EMAIL_NOT_VERIFIED") {
+        if (signupEnabled) {
+          setError(EMAIL_NOT_VERIFIED);
+          setUnverifiedEmail(email);
+        } else {
+          setError(NOT_VERIFIED_NO_RESEND);
+        }
+      } else {
+        setError(errorMessage(caught));
+      }
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function resend() {
+    if (resending) return;
+    setError("");
+    setResendNotice("");
+    setResending(true);
+    try {
+      await resendVerification(unverifiedEmail);
+      setResendNotice(RESEND_SENT);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 404) {
+        // Signup (and with it resend) was turned off meanwhile: nothing to offer but the inbox.
+        setUnverifiedEmail("");
+        setError(NOT_VERIFIED_NO_RESEND);
+      } else {
+        setError(errorMessage(caught));
+      }
+    } finally {
+      setResending(false);
     }
   }
 
@@ -74,6 +129,14 @@ function LoginForm() {
           </div>
 
           {error && <div className="form-error" role="alert">{error}</div>}
+          {unverifiedEmail && (
+            <div className="login-resend">
+              <Notice message={resendNotice} role="alert" />
+              <button className="button secondary" type="button" onClick={resend} disabled={resending}>
+                {resending ? <span className="spinner" /> : <MailCheck size={16} />} Reenviar correo de verificación
+              </button>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="stack-form">
             <label>
@@ -93,12 +156,16 @@ function LoginForm() {
               {submitting ? <span className="spinner spinner-light" /> : <>Iniciar sesión <ArrowRight size={18} /></>}
             </button>
           </form>
+          <p className="login-links">
+            <Link href="/olvide-contrasena">Olvidé mi contraseña</Link>
+            {signupEnabled && <Link href="/registro">Crear cuenta</Link>}
+          </p>
 
           <div className="divider"><span>o continúa con</span></div>
           <button className="button secondary button-large google-button" type="button" onClick={googleLogin}>
             <span className="google-g">G</span> Google
           </button>
-          <p className="login-note">El acceso está reservado a usuarios autorizados.</p>
+          {!signupEnabled && <p className="login-note">El acceso está reservado a usuarios autorizados.</p>}
         </div>
       </section>
     </main>
