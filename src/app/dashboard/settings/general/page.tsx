@@ -9,7 +9,7 @@ import { canAccess } from "@/lib/permissions";
 import { ALLOWED_LOCALES, DEFAULT_PUBLIC_SETTINGS, emptyAppSettings, settingsEqual, validateSettingsDraft } from "@/lib/settings";
 import { ENTITY_IDS, type ApiEnvelope, type ApiProblem, type AppSettings } from "@/lib/types";
 import { Eye, Save, Settings2 } from "lucide-react";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useId, useState } from "react";
 
 function fieldErrorsFromProblem(problem?: ApiProblem): Record<string, string> {
   const errors: Record<string, string> = {};
@@ -32,6 +32,8 @@ export default function GeneralSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ message: string; kind: "success" | "error" } | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const signupLabelId = useId();
+  const signupNoteId = useId();
   const dirty = !settingsEqual(current, draft);
 
   const load = useCallback(async (keepNotice = false) => {
@@ -68,7 +70,7 @@ export default function GeneralSettingsPage() {
   if (!canRead) {
     return (
       <>
-        <PageHeader eyebrow="ADMINISTRACIÓN" title="Configuración" description="Branding y localización visibles de la consola." />
+        <PageHeader eyebrow="ADMINISTRACIÓN" title="Configuración" description="Branding, localización y registro público de la consola." />
         <div className="empty-state">
           <Settings2 size={28} />
           <p>No tienes permiso para consultar la configuración general.</p>
@@ -94,6 +96,8 @@ export default function GeneralSettingsPage() {
           displayName: draft.displayName.trim(),
           logoUrl: draft.logoUrl.trim(),
           defaultLocale: draft.defaultLocale,
+          // Sent only when toggled, so saving other fields never pins the stored switch.
+          ...(draft.signupEnabled !== current.signupEnabled ? { signupEnabled: draft.signupEnabled } : {}),
         }),
       });
       const saved = dataOf(envelope);
@@ -127,7 +131,7 @@ export default function GeneralSettingsPage() {
       <PageHeader
         eyebrow="ADMINISTRACIÓN"
         title="Configuración"
-        description="Nombre visible, logo y locale por defecto. JWT, base de datos y secretos no se editan aquí."
+        description="Nombre visible, logo, idioma por defecto y registro público. JWT, base de datos y secretos no se editan aquí."
       />
       <Notice message={notice?.message} kind={notice?.kind} />
 
@@ -174,6 +178,22 @@ export default function GeneralSettingsPage() {
                 </select>
                 {fieldErrors.defaultLocale && <span className="field-error">{fieldErrors.defaultLocale}</span>}
               </label>
+              <div className="checkbox-list">
+                <label className="checkbox-card">
+                  <input
+                    type="checkbox"
+                    checked={draft.signupEnabled}
+                    onChange={(event) => setDraft({ ...draft, signupEnabled: event.target.checked })}
+                    disabled={!canUpdate}
+                    aria-labelledby={signupLabelId}
+                    aria-describedby={signupNoteId}
+                  />
+                  <span>
+                    <strong id={signupLabelId}>Permitir que cualquiera cree su cuenta</strong>
+                    <small id={signupNoteId}>Sin un dominio verificado en Resend, solo recibe correos el dueño de la cuenta de Resend.</small>
+                  </span>
+                </label>
+              </div>
               {Object.entries(fieldErrors).filter(([field]) => !["displayName", "logoUrl", "defaultLocale"].includes(field)).map(([field, message]) => (
                 <p key={field} className="field-error">{field}: {message}</p>
               ))}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PUBLIC_SETTINGS,
+  emptyAppSettings,
   isAllowedLogoUrl,
   parsePreferences,
   resolveLocale,
@@ -52,6 +53,13 @@ describe("preferences and branding helpers", () => {
   });
 
   it("detects dirty settings", () => {
-    expect(settingsEqual(DEFAULT_PUBLIC_SETTINGS, { ...DEFAULT_PUBLIC_SETTINGS, displayName: "Acme" })).toBe(false);
+    expect(settingsEqual(emptyAppSettings(), { ...emptyAppSettings(), displayName: "Acme" })).toBe(false);
+  });
+
+  it("starts with public signup off and treats a toggle as a change", () => {
+    const empty = emptyAppSettings();
+    expect(empty.signupEnabled).toBe(false);
+    expect(settingsEqual(empty, { ...empty })).toBe(true);
+    expect(settingsEqual(empty, { ...empty, signupEnabled: true })).toBe(false);
   });
 });

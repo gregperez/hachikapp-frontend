@@ -94,6 +94,8 @@ export type PublicSettings = {
 
 export type AppSettings = PublicSettings & {
   version: number;
+  /** Effective public signup switch: whether anyone can create an account. */
+  signupEnabled: boolean;
   updatedAt?: string;
   updatedBy?: string;
 };
