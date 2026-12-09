@@ -479,3 +479,91 @@ export type SharedVaccineInput = {
   nextDueOn?: string;
   version?: number;
 };
+
+/** The type of a consultation of the medical history. Vaccines and dewormings keep their own sections. */
+export type ConsultationKind = "control" | "illness" | "emergency" | "surgery" | "exams" | "dental" | "grooming";
+
+/** A file of a consultation, without its bytes: download it from .../attachments/{id}. */
+export type ConsultationAttachment = {
+  id: string;
+  filename: string;
+  contentType: "image/jpeg" | "image/png" | "application/pdf";
+  createdAt: string;
+};
+
+/** Fields every viewer of a consultation gets. occurredTime is "HH:MM", absent when the time is unknown. */
+type ConsultationFields = {
+  id: string;
+  kind: ConsultationKind;
+  occurredOn: string;
+  occurredTime?: string;
+  doctorName?: string;
+  place?: string;
+  weightKg?: number;
+  temperatureC?: number;
+  observations?: string;
+  diagnosis?: string;
+  medicalOrder?: string;
+  attachmentCount: number;
+  attachments: ConsultationAttachment[];
+  /** Signature copied when a vet signed the consultation. */
+  recordedByLabel?: string;
+  version: number;
+};
+
+/**
+ * A consultation as its owner sees it. `locked` is true while the signing vet keeps its access; the owner still
+ * never edits a signed consultation (one with recordedByLabel), and deletes it only when `deletable` is true.
+ */
+export type Consultation = ConsultationFields & {
+  petId: string;
+  locked: boolean;
+  deletable: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** A consultation as a vet sees it on a patient: changes only on the ones the vet signed. */
+export type SharedConsultation = ConsultationFields & {
+  signedByMe: boolean;
+};
+
+/** Only kind and occurredOn are required; version is required on update. */
+export type ConsultationInput = {
+  kind: ConsultationKind;
+  occurredOn: string;
+  occurredTime?: string;
+  doctorName?: string;
+  place?: string;
+  weightKg?: number;
+  temperatureC?: number;
+  observations?: string;
+  diagnosis?: string;
+  medicalOrder?: string;
+  version?: number;
+};
+
+/** The vet signs the consultation: the server fills the doctor name and place from the vet's profile. */
+export type SharedConsultationInput = Omit<ConsultationInput, "doctorName" | "place">;
+
+export type HistorySource = "consultation" | "vaccine" | "deworming";
+
+/** One entry of a pet's medical history: exactly one of consultation and dose is set, by source. Doses have no time. */
+export type HistoryEntry = {
+  source: HistorySource;
+  id: string;
+  occurredOn: string;
+  occurredTime?: string;
+  consultation?: Consultation;
+  dose?: Vaccine;
+};
+
+/** One entry of a patient's medical history as a vet sees it. */
+export type SharedHistoryEntry = {
+  source: HistorySource;
+  id: string;
+  occurredOn: string;
+  occurredTime?: string;
+  consultation?: SharedConsultation;
+  dose?: SharedVaccine;
+};

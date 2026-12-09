@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SharedPet, SharedVaccine } from "@/lib/types";
+import type { SharedHistoryEntry, SharedPet, SharedVaccine } from "@/lib/types";
 
 const PET_ID = "5b0b7a4e-3c1d-4f5e-8a9b-1c2d3e4f5a6b";
 
@@ -61,6 +61,7 @@ let calls: Call[];
 let petAnswer: () => Response;
 let list: SharedVaccine[];
 let dewormingList: SharedVaccine[];
+let historyList: SharedHistoryEntry[];
 
 const realFetch = globalThis.fetch;
 const base = `/api/backend/v1/shared/pets/${PET_ID}`;
@@ -74,6 +75,7 @@ function renderPage() {
     if (call.url === `${base}/vaccines` && call.method === "POST") return json(dose({ id: "v-new", ...JSON.parse(call.body as string) }), 201);
     if (call.url === `${base}/dewormings` && call.method === "GET") return json(dewormingList);
     if (call.url === `${base}/dewormings` && call.method === "POST") return json(dose({ id: "d-new", ...JSON.parse(call.body as string) }), 201);
+    if (call.url === `${base}/history` && call.method === "GET") return json({ data: historyList, limit: 20, hasNext: false });
     if (call.method === "DELETE") return new Response(null, { status: 204 });
     return problem(404, "The requested resource was not found");
   }) as unknown as typeof fetch;
@@ -85,6 +87,7 @@ describe("PatientPage", () => {
     calls = [];
     list = vaccines;
     dewormingList = [];
+    historyList = [];
     petAnswer = () => json(pet);
   });
   afterEach(() => {
@@ -203,5 +206,28 @@ describe("PatientPage", () => {
     expect(body).toEqual({ name: "Interno y externo combinado", appliedOn: body.appliedOn, periodKind: "months", periodValue: 1 });
     await waitFor(() => expect(screen.queryByRole("button", { name: "Guardar" })).not.toBeInTheDocument());
     expect(screen.getByText("Aún no hay desparasitantes registrados.")).toBeInTheDocument();
+  });
+
+  it("shows the #historial section after the dewormings, with changes only on the consultations the vet signed", async () => {
+    historyList = [
+      { source: "consultation", id: "c-own", occurredOn: "2026-12-01", consultation: {
+        id: "c-own", kind: "illness", occurredOn: "2026-12-01", attachmentCount: 0, attachments: [], version: 1,
+        recordedByLabel: "Dra. Vera Soto, Clínica Sur", signedByMe: true,
+      } },
+      { source: "consultation", id: "c-owner", occurredOn: "2026-11-01", consultation: {
+        id: "c-owner", kind: "dental", occurredOn: "2026-11-01", attachmentCount: 0, attachments: [], version: 1, signedByMe: false,
+      } },
+    ];
+    renderPage();
+    const own = await screen.findByText("Enfermedad");
+    const section = document.getElementById("historial") as HTMLElement;
+    expect(section.contains(own)).toBe(true);
+    expect(within(section).getByRole("heading", { name: "Historial médico" })).toBeInTheDocument();
+    const dewormings = document.getElementById("desparasitantes") as HTMLElement;
+    expect(dewormings.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(own.closest("li") as HTMLElement).getByRole("button", { name: /^Editar consulta/ })).toBeInTheDocument();
+    const owners = within(section).getByText("Dental").closest("li") as HTMLElement;
+    expect(within(owners).queryByRole("button")).not.toBeInTheDocument();
+    expect(calls.some((call) => call.url === `${base}/history`)).toBe(true);
   });
 });

@@ -38,15 +38,21 @@ export function scanTokenHeader(apiPath: string, token: string | null | undefine
   return { "X-Scan-Token": value };
 }
 
-/** Forwards non-JSON request bodies (e.g. image uploads) with their own content type. */
+/** Forwards non-JSON request bodies (e.g. image uploads, attachment multiparts) with their own content type. */
 export function forwardedContentType(contentType: string | null, apiPath?: string): Record<string, string> | undefined {
   const value = contentType?.trim();
   if (!value || value.toLowerCase().includes("json")) return undefined;
   if (/^image\/(jpeg|png)$/i.test(value)) return { "Content-Type": value };
   // Vaccine certificates may also be PDFs, and only on their own upload route.
   const isCertificate = apiPath !== undefined && VACCINE_UPLOAD_PATH.test(apiPath) && apiPath.endsWith("/certificate");
-  return isCertificate && /^application\/pdf$/i.test(value) ? { "Content-Type": value } : undefined;
+  if (isCertificate && /^application\/pdf$/i.test(value)) return { "Content-Type": value };
+  // Consultation attachments are one multipart file; the type keeps its boundary so the backend can read the parts.
+  const isAttachment = apiPath !== undefined && ATTACHMENT_UPLOAD_PATH.test(apiPath);
+  return isAttachment && /^multipart\/form-data\s*;\s*boundary=/i.test(value) ? { "Content-Type": value } : undefined;
 }
+
+/** Consultation attachment uploads (multipart field "file"), owner and vet routes. */
+const ATTACHMENT_UPLOAD_PATH = /^v1\/(shared\/)?pets\/[^/]+\/consultations\/[^/]+\/attachments$/;
 
 /** Vaccine file uploads: the owner route and the vet route under v1/shared/. */
 const VACCINE_UPLOAD_PATH = /^v1\/(shared\/)?pets\/[^/]+\/vaccines\/[^/]+\/(photo|certificate)$/;

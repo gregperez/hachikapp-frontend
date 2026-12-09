@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   acceptInvitation,
+  createSharedConsultation,
   createSharedDose,
   createSharedVaccine,
   decideAccess,
+  deleteSharedAttachment,
+  deleteSharedConsultation,
   deleteSharedDose,
   deleteSharedVaccine,
   getSharedPet,
@@ -12,6 +15,7 @@ import {
   listAccess,
   listComments,
   listShared,
+  listSharedHistory,
   listSharedDoses,
   listSharedVaccines,
   postComment,
@@ -19,10 +23,13 @@ import {
   requestByTag,
   revokeAccess,
   setVerification,
+  sharedAttachmentUrl,
   sharedDoseFileUrl,
   sharedVaccineFileUrl,
+  updateSharedConsultation,
   updateSharedDose,
   updateSharedVaccine,
+  uploadSharedAttachment,
   uploadSharedDoseFile,
   uploadSharedVaccineFile,
 } from "@/lib/access";
@@ -186,6 +193,46 @@ describe("shared deworming calls", () => {
     expect(init.method).toBe("PUT");
     expect(sharedDoseFileUrl("deworming", "p 1", "d/1", "photo")).toBe("/api/backend/v1/shared/pets/p%201/dewormings/d%2F1/photo");
     expect(sharedDoseFileUrl("vaccine", "p1", "v1", "certificate")).toBe("/api/backend/v1/shared/pets/p1/vaccines/v1/certificate");
+  });
+});
+
+describe("shared medical history calls", () => {
+  const base = "/api/backend/v1/shared/pets/p%201";
+
+  it("reads the patient's history by pages", async () => {
+    const page = { data: [], limit: 20, hasNext: false };
+    const fetchMock = stubFetch(200, envelope(page));
+    expect(await listSharedHistory("p 1")).toEqual(page);
+    expect(fetchMock.mock.calls[0][0]).toBe(`${base}/history`);
+    await listSharedHistory("p 1", "next/1");
+    expect(fetchMock.mock.calls[1][0]).toBe(`${base}/history?cursor=next%2F1`);
+  });
+
+  it("creates, updates and deletes signed consultations through /v1/shared/pets", async () => {
+    const input = { kind: "control" as const, occurredOn: "2026-12-01" };
+    const fetchMock = stubFetch(201, envelope({ id: "c1" }));
+    await createSharedConsultation("p 1", input);
+    expect(fetchMock.mock.calls[0][0]).toBe(`${base}/consultations`);
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "POST", body: JSON.stringify(input) });
+    await updateSharedConsultation("p 1", "c1", { ...input, version: 3 });
+    expect(fetchMock.mock.calls[1][0]).toBe(`${base}/consultations/c1`);
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: "PUT", body: JSON.stringify({ ...input, version: 3 }) });
+    await deleteSharedConsultation("p 1", "c1");
+    expect(fetchMock.mock.calls[2][0]).toBe(`${base}/consultations/c1`);
+    expect(fetchMock.mock.calls[2][1]).toMatchObject({ method: "DELETE" });
+  });
+
+  it("uploads and deletes attachments of a signed consultation and builds their url", async () => {
+    const fetchMock = stubFetch(201, envelope({ id: "a1", filename: "ficha.jpg", contentType: "image/jpeg", createdAt: "" }));
+    await uploadSharedAttachment("p 1", "c1", new File(["x"], "ficha.jpg", { type: "image/jpeg" }));
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${base}/consultations/c1/attachments`);
+    expect(init.method).toBe("POST");
+    expect(((init.body as FormData).get("file") as File).name).toBe("ficha.jpg");
+    await deleteSharedAttachment("p 1", "c1", "a1");
+    expect(fetchMock.mock.calls[1][0]).toBe(`${base}/consultations/c1/attachments/a1`);
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: "DELETE" });
+    expect(sharedAttachmentUrl("p 1", "c1", "a1")).toBe(`${base}/consultations/c1/attachments/a1`);
   });
 });
 

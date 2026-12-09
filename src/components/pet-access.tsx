@@ -8,6 +8,8 @@ import type { AccessEntry } from "@/lib/types";
 import { Check, Send, UserMinus, X } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
+/** What an approved vet sees (the access request email says the same). */
+export const VET_ACCESS_SCOPE = "El acceso de un veterinario incluye sus vacunas, desparasitantes e historial médico.";
 const SUSPENDED_TITLE = "No puedes aprobar a un veterinario suspendido. Puedes rechazar la solicitud.";
 const SUSPENDED_APPROVE = "Este veterinario está suspendido, por eso no puedes aprobar su solicitud. Puedes rechazarla.";
 
@@ -127,6 +129,7 @@ export function PetAccess({ petId }: { petId: string }) {
       </div>
       <div className="pet-section-body">
         <Notice message={loadError} kind="error" />
+        <p className="pet-access-scope">{VET_ACCESS_SCOPE}</p>
 
         {pending.length > 0 && (
           <>

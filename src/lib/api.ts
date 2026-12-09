@@ -18,7 +18,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`/api/backend/${backendPath}`, {
     ...init,
     headers: {
-      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      // A FormData body (attachment uploads) gets its multipart type and boundary from the browser.
+      ...(init.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
       ...init.headers,
     },
   });
@@ -43,6 +44,7 @@ export function dataOf<T>(envelope: ApiEnvelope<T>): T {
 
 const VACCINE_ROUTE = /^v1\/pets\/[^/]+\/vaccines(?:[/?]|$)/;
 const DEWORMING_ROUTE = /^v1\/pets\/[^/]+\/dewormings(?:[/?]|$)/;
+const CONSULTATION_ROUTE = /^v1\/(?:shared\/)?pets\/[^/]+\/consultations(?:[/?]|$)/;
 
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -50,6 +52,7 @@ export function errorMessage(error: unknown): string {
       return "La contraseña no cumple la política vigente. Revisa los requisitos indicados.";
     }
     if (error.problem?.code === "VACCINE_LOCKED") return "Esta dosis fue registrada por un veterinario y no se puede modificar.";
+    if (error.problem?.code === "CONSULTATION_LOCKED") return "Esta consulta fue registrada por un veterinario y no se puede modificar.";
     const translations: Record<string, string> = {
       "Invalid credentials": "Las credenciales no son válidas.",
       "You do not have permission to perform this action": "No tienes permiso para realizar esta acción.",
@@ -71,15 +74,24 @@ export function errorMessage(error: unknown): string {
       "The file must be a PDF, JPEG or PNG": "El archivo debe ser PDF, JPEG o PNG.",
       "The photo must be a JPEG or PNG": "La foto debe ser JPEG o PNG.",
       "The file is too large": "El archivo es demasiado grande.",
+      "The pet already has 500 consultations": "Esta mascota ya tiene 500 consultas registradas.",
+      "The consultation already has 10 attachments": "La consulta ya tiene 10 archivos adjuntos.",
+      "The consultation was updated by someone else": "Alguien más actualizó esta consulta. Recarga para ver los cambios.",
+      "Consultation contains invalid fields": "Revisa los datos marcados en el formulario.",
+      "The file must be a JPEG, PNG or PDF": "El archivo debe ser JPEG, PNG o PDF.",
+      "History query contains invalid fields": "No pudimos cargar más entradas del historial. Recarga la página.",
       "Location already shared": "Ya compartiste tu ubicación",
       "The requested resource was not found": "No encontramos lo que buscabas.",
     };
-    // The backend answers a missing or foreign vaccine or deworming with the generic 404 detail, so tell it apart by route.
+    // The backend answers a missing or foreign vaccine, deworming or consultation with the generic 404 detail, so tell it apart by route.
     if (error.status === 404 && error.message === "The requested resource was not found" && VACCINE_ROUTE.test(error.path || "")) {
       return "No encontramos esta vacuna";
     }
     if (error.status === 404 && error.message === "The requested resource was not found" && DEWORMING_ROUTE.test(error.path || "")) {
       return "No encontramos este desparasitante";
+    }
+    if (error.status === 404 && error.message === "The requested resource was not found" && CONSULTATION_ROUTE.test(error.path || "")) {
+      return "No encontramos esta consulta";
     }
     if (translations[error.message]) return translations[error.message];
     if (error.status === 413) return "El archivo es demasiado grande.";
