@@ -180,6 +180,30 @@ describe("deworming photo uploads", () => {
   });
 });
 
+describe("consultation attachment uploads", () => {
+  const multipart = "multipart/form-data; boundary=----hachik123";
+
+  it("forwards the multipart content type, with its boundary, on owner and shared attachment uploads", () => {
+    expect(forwardedContentType(multipart, "v1/pets/p1/consultations/c1/attachments")).toEqual({ "Content-Type": multipart });
+    expect(forwardedContentType(multipart, "v1/shared/pets/p1/consultations/c1/attachments")).toEqual({ "Content-Type": multipart });
+  });
+
+  it("never forwards multipart anywhere else", () => {
+    expect(forwardedContentType(multipart)).toBeUndefined();
+    expect(forwardedContentType(multipart, "v1/pets/p1/consultations/c1")).toBeUndefined();
+    expect(forwardedContentType(multipart, "v1/pets/p1/consultations/c1/attachments/a1")).toBeUndefined();
+    expect(forwardedContentType(multipart, "v1/pets/p1/vaccines/v1/certificate")).toBeUndefined();
+    expect(forwardedContentType(multipart, "v1/pets/p1/photo")).toBeUndefined();
+    expect(forwardedContentType("multipart/mixed; boundary=x", "v1/pets/p1/consultations/c1/attachments")).toBeUndefined();
+  });
+
+  it("leaves vaccine and deworming uploads as they were", () => {
+    expect(forwardedContentType("application/pdf", "v1/pets/p1/vaccines/v1/certificate")).toEqual({ "Content-Type": "application/pdf" });
+    expect(forwardedContentType("application/pdf", "v1/pets/p1/consultations/c1/attachments")).toBeUndefined();
+    expect(uploadFilenameHeader("PUT", "v1/pets/p1/vaccines/v1/photo", "a.png")).toEqual({ "X-Filename": "a.png" });
+  });
+});
+
 describe("proxyResponseHeaders with Content-Disposition", () => {
   it("passes the upstream disposition through for non-JSON responses, with nosniff", () => {
     expect(proxyResponseHeaders("application/pdf", "private, no-store", 'attachment; filename="c.pdf"')).toEqual({

@@ -44,6 +44,14 @@ describe("PetAccess", () => {
     expect(screen.getByLabelText("Correo del paseador")).toBeInTheDocument();
   });
 
+  it("says that a vet's access includes vaccines, dewormings and the medical history", async () => {
+    list = [entry({ id: "p1", status: "pending", decidedAt: undefined })];
+    stub();
+    render(<PetAccess petId={PET} />);
+    await screen.findByText("Solicitudes pendientes");
+    expect(screen.getByText("El acceso de un veterinario incluye sus vacunas, desparasitantes e historial médico.")).toBeInTheDocument();
+  });
+
   it("lists active accesses with type, clinic, date and verification badges", async () => {
     list = [
       entry(),

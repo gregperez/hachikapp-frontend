@@ -1,5 +1,6 @@
 "use client";
 
+import { PatientHistory } from "@/components/patient-history";
 import { PatientDewormings, PatientVaccines } from "@/components/patient-vaccines";
 import { PetAvatar } from "@/components/pet-avatar";
 import { LoadingState, Notice, PageHeader } from "@/components/ui";
@@ -115,6 +116,7 @@ export default function PatientPage() {
         <div className="pet-sections">
           <PatientVaccines petId={pet.id} species={pet.species} />
           <PatientDewormings petId={pet.id} species={pet.species} />
+          <PatientHistory petId={pet.id} />
         </div>
       )}
     </>

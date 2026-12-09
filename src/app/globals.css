@@ -700,6 +700,16 @@ html[data-theme="dark"] .notification-badge { color: var(--ink); }
   .pet-vaccines .pet-tag-actions, .pet-vaccines .pet-tag-confirm { justify-content: flex-start; }
 }
 
+/* Historial médico section and consultation form */
+.consultation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
+.consultation-files { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.consultation-files li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
+.pet-history .history-summary { display: block; color: var(--ink); font-size: 12px; line-height: 1.5; }
+.pet-history .history-detail { margin: 8px 0 0; }
+.pet-history .history-text { white-space: pre-wrap; }
+.pet-history .history-more { margin-top: 12px; }
+
+.pet-access-scope { margin: 0 0 8px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .pet-access h3 { margin: 16px 0 8px; font-size: 13px; }
 .pet-access-invite { display: grid; gap: 8px; justify-items: start; margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--line); }
 .pet-access-invite h3 { margin-top: 12px; }

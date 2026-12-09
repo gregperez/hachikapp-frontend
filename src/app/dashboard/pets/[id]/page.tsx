@@ -2,6 +2,7 @@
 
 import { PetAccess } from "@/components/pet-access";
 import { PetAvatar } from "@/components/pet-avatar";
+import { PetHistory } from "@/components/pet-history";
 import { PetScans } from "@/components/pet-scans";
 import { PetTags } from "@/components/pet-tags";
 import { PetDewormings, PetVaccines } from "@/components/pet-vaccines";
@@ -226,6 +227,7 @@ function PetDetail() {
         <PetScans petId={pet.id} />
         <PetVaccines petId={pet.id} species={pet.species} />
         <PetDewormings petId={pet.id} species={pet.species} />
+        <PetHistory petId={pet.id} />
         <PetAccess petId={pet.id} />
         <WalkerComments petId={pet.id} />
       </div>

@@ -5,14 +5,20 @@ import type {
   AccountType,
   ApiEnvelope,
   Comment,
+  ConsultationAttachment,
+  CursorPage,
   DoseKind,
   SharedPet,
+  SharedConsultation,
+  SharedConsultationInput,
+  SharedHistoryEntry,
   SharedPetSummary,
   SharedVaccine,
   SharedVaccineInput,
   User,
 } from "@/lib/types";
 import { doseSegment, type DoseFileKind } from "@/lib/doses";
+import { attachmentPath, consultationPath, historyBase, historyPath, postAttachment } from "@/lib/history";
 import type { VaccineFileKind } from "@/lib/vaccines";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -152,6 +158,42 @@ export async function uploadSharedVaccineFile(
 
 export function sharedVaccineFileUrl(petId: string, vaccineId: string, kind: VaccineFileKind): string {
   return sharedDoseFileUrl("vaccine", petId, vaccineId, kind);
+}
+
+// --- Vet: medical history of a shared pet (signed consultations; changes only on the ones the vet signed) ---
+
+function sharedHistoryBase(petId: string): string {
+  return historyBase(petId, true);
+}
+
+export async function listSharedHistory(petId: string, cursor?: string): Promise<CursorPage<SharedHistoryEntry>> {
+  return dataOf(await api<ApiEnvelope<CursorPage<SharedHistoryEntry>>>(historyPath(sharedHistoryBase(petId), cursor)));
+}
+
+export async function createSharedConsultation(petId: string, input: SharedConsultationInput): Promise<SharedConsultation> {
+  return dataOf(await api<ApiEnvelope<SharedConsultation>>(consultationPath(sharedHistoryBase(petId)), post(input)));
+}
+
+export async function updateSharedConsultation(petId: string, consultationId: string, input: SharedConsultationInput): Promise<SharedConsultation> {
+  return dataOf(
+    await api<ApiEnvelope<SharedConsultation>>(consultationPath(sharedHistoryBase(petId), consultationId), { method: "PUT", body: JSON.stringify(input) }),
+  );
+}
+
+export async function deleteSharedConsultation(petId: string, consultationId: string): Promise<void> {
+  await api<unknown>(consultationPath(sharedHistoryBase(petId), consultationId), { method: "DELETE" });
+}
+
+export async function uploadSharedAttachment(petId: string, consultationId: string, file: Blob & { name?: string }): Promise<ConsultationAttachment> {
+  return postAttachment(attachmentPath(sharedHistoryBase(petId), consultationId), file);
+}
+
+export async function deleteSharedAttachment(petId: string, consultationId: string, attachmentId: string): Promise<void> {
+  await api<unknown>(attachmentPath(sharedHistoryBase(petId), consultationId, attachmentId), { method: "DELETE" });
+}
+
+export function sharedAttachmentUrl(petId: string, consultationId: string, attachmentId: string): string {
+  return `/api/backend/${attachmentPath(sharedHistoryBase(petId), consultationId, attachmentId)}`;
 }
 
 // --- Accounts ---

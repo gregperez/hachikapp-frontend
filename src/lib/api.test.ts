@@ -135,3 +135,47 @@ describe("deworming errors", () => {
     expect(errorMessage(await failure("v1/pets/p1/vaccines/v1"))).toBe("No encontramos esta vacuna");
   });
 });
+
+describe("medical history errors", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("translates the consultation problems from the API", () => {
+    expect(errorMessage(new ApiError("The pet already has 500 consultations", 409))).toBe("Esta mascota ya tiene 500 consultas registradas.");
+    expect(errorMessage(new ApiError("The consultation already has 10 attachments", 409))).toBe("La consulta ya tiene 10 archivos adjuntos.");
+    expect(errorMessage(new ApiError("The consultation was updated by someone else", 409)))
+      .toBe("Alguien más actualizó esta consulta. Recarga para ver los cambios.");
+    expect(errorMessage(new ApiError("Consultation contains invalid fields", 422))).toBe("Revisa los datos marcados en el formulario.");
+    expect(errorMessage(new ApiError("The file must be a JPEG, PNG or PDF", 422))).toBe("El archivo debe ser JPEG, PNG o PDF.");
+    expect(errorMessage(new ApiError("History query contains invalid fields", 422))).toBe("No pudimos cargar más entradas del historial. Recarga la página.");
+    expect(errorMessage(new ApiError("The file is too large", 413))).toBe("El archivo es demasiado grande.");
+  });
+
+  it("explains a locked consultation", () => {
+    const locked = new ApiError("The consultation was signed by a vet and cannot be changed", 409, { code: "CONSULTATION_LOCKED" });
+    expect(errorMessage(locked)).toBe("Esta consulta fue registrada por un veterinario y no se puede modificar.");
+  });
+
+  it("says the consultation was not found for a 404 on a consultation route", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(
+      JSON.stringify({ title: "Not found", detail: "The requested resource was not found", status: 404 }),
+      { status: 404, headers: { "Content-Type": "application/problem+json" } },
+    )));
+    for (const path of ["v1/pets/p1/consultations/c1", "v1/shared/pets/p1/consultations/c1/attachments/a1"]) {
+      const caught = await api(path, { method: "DELETE" }).catch((error: unknown) => error);
+      expect(errorMessage(caught)).toBe("No encontramos esta consulta");
+    }
+  });
+
+  it("lets the browser set the multipart content type of a FormData body", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: {} }), { status: 201, headers: { "Content-Type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const body = new FormData();
+    body.append("file", new File(["x"], "a.pdf", { type: "application/pdf" }));
+    await api("v1/pets/p1/consultations/c1/attachments", { method: "POST", body });
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect((init.headers as Record<string, string>)["Content-Type"]).toBeUndefined();
+    await api("v1/pets/p1/consultations", { method: "POST", body: "{}" });
+    const json = (fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1];
+    expect((json.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
+  });
+});

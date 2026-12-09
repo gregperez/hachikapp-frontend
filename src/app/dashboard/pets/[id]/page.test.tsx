@@ -40,6 +40,7 @@ const realFetch = globalThis.fetch;
 function respond(url: string) {
   const list = url.includes("/tags") || url.includes("/vaccines") || url.includes("/dewormings") || url.includes("/scans") || url.includes("/access") || url.includes("/comments")
     ? (url.includes("/scans") ? { data: [], limit: 10, hasNext: false } : [])
+    : url.includes("/history") ? { data: [], limit: 20, hasNext: false }
     : pet;
   return new Response(JSON.stringify({ status: 200, message: "Ok", data: list }), { status: 200, headers: { "Content-Type": "application/json" } });
 }
@@ -86,5 +87,19 @@ describe("PetDetailPage", () => {
     const dewormings = document.getElementById("desparasitantes") as HTMLElement;
     expect(vaccines.compareDocumentPosition(dewormings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(urls).toContain(`/api/backend/v1/pets/${PET_ID}/dewormings`);
+  });
+
+  it("renders the medical history section after the dewormings", async () => {
+    nav.search = new URLSearchParams();
+    const urls: string[] = [];
+    globalThis.fetch = vi.fn(async (url: string) => { urls.push(String(url)); return respond(String(url)); }) as unknown as typeof fetch;
+
+    render(<PetDetailPage />);
+    expect(await screen.findByRole("heading", { name: "Historial médico" })).toBeInTheDocument();
+    expect(await screen.findByText("Aún no hay consultas registradas. Agrega la primera o sube los papeles antiguos.")).toBeInTheDocument();
+    const dewormings = document.getElementById("desparasitantes") as HTMLElement;
+    const history = document.getElementById("historial") as HTMLElement;
+    expect(dewormings.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(urls).toContain(`/api/backend/v1/pets/${PET_ID}/history`);
   });
 });
