@@ -131,10 +131,13 @@ describe("ConsultationForm", () => {
   it.each([
     ["Peso (kg)", "0", "Debe estar entre 0,01 y 150 kg"],
     ["Peso (kg)", "151", "Debe estar entre 0,01 y 150 kg"],
-    ["Peso (kg)", "doce", "Debe estar entre 0,01 y 150 kg"],
+    ["Peso (kg)", "doce", "Escribe un número, por ejemplo 12,5"],
+    ["Peso (kg)", "12,345", "Usa como máximo 2 decimales"],
+    ["Temperatura (°C)", "treinta", "Escribe un número, por ejemplo 38,5"],
+    ["Temperatura (°C)", "38,55", "Usa como máximo 1 decimal"],
     ["Temperatura (°C)", "29,9", "Debe estar entre 30 y 45 °C"],
     ["Temperatura (°C)", "45,1", "Debe estar entre 30 y 45 °C"],
-  ])("checks the range of %s (%s)", async (label, value, message) => {
+  ])("checks %s (%s)", async (label, value, message) => {
     stub();
     renderForm();
     await fillMinimum();
@@ -238,12 +241,23 @@ describe("ConsultationForm", () => {
     ]);
     await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    const message = "La consulta quedó guardada, pero no pudimos subir grande.pdf (El archivo es demasiado grande.) ni caido.pdf (no se pudo enviar). Inténtalo de nuevo desde Editar.";
+    const message = "La consulta quedó guardada, pero no pudimos subir grande.pdf (El archivo es demasiado grande.) ni caido.pdf (no se pudo enviar). Vuelve a elegir esos archivos para intentarlo de nuevo.";
     expect(screen.getByText(message)).toBeInTheDocument();
     const [result, outcome] = onSaved.mock.calls[0];
     expect(outcome).toEqual({ uploadFailed: true, uploadMessage: message });
     expect(result.id).toBe("c1");
     expect(result.attachments.map((a: { filename: string }) => a.filename)).toEqual(["bien.pdf"]);
+  });
+
+  it("never points to Editar when an upload fails while editing", async () => {
+    stub((call) => call.url.endsWith("/attachments") ? problem(500, "boom") : undefined);
+    const { onSaved } = renderForm({ consultation: saved() });
+    await userEvent.upload(screen.getByLabelText("Adjuntos"), [new File(["%PDF-1"], "a.pdf", { type: "application/pdf" })]);
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const { uploadMessage } = onSaved.mock.calls[0][1];
+    expect(uploadMessage).toBe("La consulta quedó guardada, pero no pudimos subir a.pdf (no se pudo enviar). Vuelve a elegir esos archivos para intentarlo de nuevo.");
+    expect(uploadMessage).not.toMatch(/Editar/);
   });
 
   it("rejects a file that is neither an image nor a PDF and a PDF over 5 MB, without uploading them", async () => {

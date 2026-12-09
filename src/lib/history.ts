@@ -17,6 +17,9 @@ export const MAX_ATTACHMENT_PDF_BYTES = 5 * 1024 * 1024;
 export const EARLIEST_CONSULTATION_YEAR = 1980;
 export const WEIGHT_RANGE: [number, number] = [0.01, 150];
 export const TEMPERATURE_RANGE: [number, number] = [30, 45];
+/** Decimal places the backend keeps: weight numeric(5,2), temperature numeric(3,1). */
+export const WEIGHT_DECIMALS = 2;
+export const TEMPERATURE_DECIMALS = 1;
 
 export const CONSULTATION_KINDS: Array<{ value: ConsultationKind; label: string }> = [
   { value: "control", label: "Control" },
@@ -48,6 +51,18 @@ export function parseDecimal(text: string): number | undefined {
   if (!value) return undefined;
   if (!/^\d+(?:[.,]\d+)?$/.test(value)) return Number.NaN;
   return Number(value.replace(",", "."));
+}
+
+/**
+ * Checks a typed decimal (comma or point) against its range and decimal places:
+ * "number" when it is not a number, "decimals" with too many places, "range" outside the range, null when fine or empty.
+ */
+export function validateDecimal(text: string, range: [number, number], maxDecimals: number): "number" | "decimals" | "range" | null {
+  const value = parseDecimal(text);
+  if (value === undefined) return null;
+  if (Number.isNaN(value)) return "number";
+  if ((text.trim().split(/[.,]/)[1]?.length ?? 0) > maxDecimals) return "decimals";
+  return value >= range[0] && value <= range[1] ? null : "range";
 }
 
 export function formatDecimal(value: number): string {

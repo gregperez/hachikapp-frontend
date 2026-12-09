@@ -14,6 +14,7 @@ import {
   parseDecimal,
   updateConsultation,
   uploadAttachment,
+  validateDecimal,
 } from "@/lib/history";
 import type { Consultation, ConsultationInput } from "@/lib/types";
 
@@ -116,6 +117,18 @@ describe("labels and values", () => {
     expect(parseDecimal("38.6")).toBe(38.6);
     expect(Number.isNaN(parseDecimal("12kg"))).toBe(true);
     expect(Number.isNaN(parseDecimal("1,2,3"))).toBe(true);
+  });
+
+  it("validates a typed decimal: number, decimal places and range", () => {
+    expect(validateDecimal("", [0.01, 150], 2)).toBeNull();
+    expect(validateDecimal("12,55", [0.01, 150], 2)).toBeNull();
+    expect(validateDecimal("12.5", [0.01, 150], 2)).toBeNull();
+    expect(validateDecimal("doce", [0.01, 150], 2)).toBe("number");
+    expect(validateDecimal("12,555", [0.01, 150], 2)).toBe("decimals");
+    expect(validateDecimal("38,55", [30, 45], 1)).toBe("decimals");
+    expect(validateDecimal("38,5", [30, 45], 1)).toBeNull();
+    expect(validateDecimal("151", [0.01, 150], 2)).toBe("range");
+    expect(validateDecimal("0", [0.01, 150], 2)).toBe("range");
   });
 
   it("formats decimals the Chilean way", () => {

@@ -92,9 +92,12 @@ export function HistorySection({ petId, viewer, preparePhoto }: SectionProps) {
   const formWrap = useRef<HTMLDivElement>(null);
   const scrolled = useRef(false);
   const formKey = useRef(0);
+  /** Bumped on every reload from the first page, so a "Ver más" answer from before it is dropped. */
+  const generation = useRef(0);
 
   const { load: loadPage } = viewer;
   const load = useCallback(async () => {
+    generation.current += 1;
     try {
       const page = await loadPage(petId);
       setEntries(Array.isArray(page?.data) ? page.data : []);
@@ -123,10 +126,12 @@ export function HistorySection({ petId, viewer, preparePhoto }: SectionProps) {
 
   async function loadMore() {
     if (!nextCursor || loadingMore) return;
+    const started = generation.current;
     setLoadingMore(true);
     setMoreError("");
     try {
       const page = await loadPage(petId, nextCursor);
+      if (started !== generation.current) return;
       const more = Array.isArray(page?.data) ? page.data : [];
       setEntries((current) => {
         const seen = new Set((current ?? []).map(entryKey));
@@ -134,7 +139,7 @@ export function HistorySection({ petId, viewer, preparePhoto }: SectionProps) {
       });
       setNextCursor(page?.hasNext ? page.nextCursor : undefined);
     } catch (caught) {
-      setMoreError(errorMessage(caught));
+      if (started === generation.current) setMoreError(errorMessage(caught));
     } finally {
       setLoadingMore(false);
     }
@@ -270,7 +275,7 @@ export function HistorySection({ petId, viewer, preparePhoto }: SectionProps) {
             </p>
             {consultation.recordedByLabel && <p><span className="status-badge success"><i />Registrada por {consultation.recordedByLabel}</span></p>}
             {meta && <p>{meta}</p>}
-            {summary && <p className="history-summary">{summary}</p>}
+            {summary && !open && <p className="history-summary">{summary}</p>}
             {hasDetail(consultation) && (
               <button type="button" className="link-button" aria-expanded={open} onClick={() => toggleDetail(key)}>
                 {open ? "Ocultar detalle" : "Ver detalle"}

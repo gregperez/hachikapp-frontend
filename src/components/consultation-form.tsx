@@ -8,7 +8,9 @@ import {
   EARLIEST_CONSULTATION_YEAR,
   MAX_ATTACHMENTS,
   MAX_ATTACHMENT_PDF_BYTES,
+  TEMPERATURE_DECIMALS,
   TEMPERATURE_RANGE,
+  WEIGHT_DECIMALS,
   WEIGHT_RANGE,
   attachmentUrl,
   createConsultation,
@@ -18,6 +20,7 @@ import {
   parseDecimal,
   updateConsultation,
   uploadAttachment,
+  validateDecimal,
 } from "@/lib/history";
 import { preparePetPhoto } from "@/lib/pets";
 import type { Consultation, ConsultationAttachment, ConsultationInput, ConsultationKind, SharedConsultation, SharedConsultationInput } from "@/lib/types";
@@ -28,6 +31,11 @@ export const CONSULTATION_HELP = "Si no quieres llenar todo, sube fotos de la fi
 const LIMIT_MESSAGE = `Puedes adjuntar hasta ${MAX_ATTACHMENTS} archivos por consulta.`;
 const WEIGHT_MESSAGE = "Debe estar entre 0,01 y 150 kg";
 const TEMPERATURE_MESSAGE = "Debe estar entre 30 y 45 °C";
+/** Messages of a typed weight or temperature by problem (see validateDecimal). */
+const DECIMAL_MESSAGES = {
+  weightKg: { number: "Escribe un número, por ejemplo 12,5", decimals: "Usa como máximo 2 decimales", range: WEIGHT_MESSAGE },
+  temperatureC: { number: "Escribe un número, por ejemplo 38,5", decimals: "Usa como máximo 1 decimal", range: TEMPERATURE_MESSAGE },
+};
 /** Why one upload failed when the server gave no specific reason (network, 5xx). */
 const UPLOAD_GENERIC_REASON = "no se pudo enviar";
 
@@ -82,10 +90,6 @@ function fieldErrors(problem?: { errors?: Array<{ field: string; code: string }>
   const out: Record<string, string> = {};
   for (const error of problem?.errors || []) out[error.field] = messageFor(error.field, error.code);
   return out;
-}
-
-function inRange(value: number | undefined, [low, high]: [number, number]): boolean {
-  return value === undefined || (!Number.isNaN(value) && value >= low && value <= high);
 }
 
 /** "ficha.png" becomes "ficha.jpg": prepared images are always JPEG. */
@@ -198,15 +202,17 @@ export function ConsultationForm(props: Props) {
     }
   }
 
-  function validate(weightKg: number | undefined, temperatureC: number | undefined): Record<string, string> {
+  function validate(): Record<string, string> {
     const found: Record<string, string> = {};
     if (!kind) found.kind = FIELD_MESSAGES.required;
     if (!occurredOn) found.occurredOn = FIELD_MESSAGES.required;
     else if (occurredOn > today) found.occurredOn = FIELD_MESSAGES.future;
     else if (Number(occurredOn.slice(0, 4)) < EARLIEST_CONSULTATION_YEAR) found.occurredOn = FIELD_MESSAGES.too_old;
     else if (occurredTime && occurredOn === today && occurredTime > nowInSantiago().time) found.occurredTime = messageFor("occurredTime", "future");
-    if (!inRange(weightKg, WEIGHT_RANGE)) found.weightKg = WEIGHT_MESSAGE;
-    if (!inRange(temperatureC, TEMPERATURE_RANGE)) found.temperatureC = TEMPERATURE_MESSAGE;
+    const weightProblem = validateDecimal(weight, WEIGHT_RANGE, WEIGHT_DECIMALS);
+    if (weightProblem) found.weightKg = DECIMAL_MESSAGES.weightKg[weightProblem];
+    const temperatureProblem = validateDecimal(temperature, TEMPERATURE_RANGE, TEMPERATURE_DECIMALS);
+    if (temperatureProblem) found.temperatureC = DECIMAL_MESSAGES.temperatureC[temperatureProblem];
     return found;
   }
 
@@ -215,7 +221,7 @@ export function ConsultationForm(props: Props) {
     if (saving || preparing) return;
     const weightKg = parseDecimal(weight);
     const temperatureC = parseDecimal(temperature);
-    const local = validate(weightKg, temperatureC);
+    const local = validate();
     setErrors(local);
     setMessage("");
     if (Object.keys(local).length > 0 || !kind) return;
@@ -273,7 +279,7 @@ export function ConsultationForm(props: Props) {
 
     const outcome: ConsultationSavedResult = { uploadFailed: failures.length > 0 };
     if (failures.length > 0) {
-      outcome.uploadMessage = `La consulta quedó guardada, pero no pudimos subir ${joinFailures(failures)}. Inténtalo de nuevo desde Editar.`;
+      outcome.uploadMessage = `La consulta quedó guardada, pero no pudimos subir ${joinFailures(failures)}. Vuelve a elegir esos archivos para intentarlo de nuevo.`;
       setMessage(outcome.uploadMessage);
     }
     // The result comes from the same mode as props.onSaved, so its type matches the callback.
@@ -338,14 +344,14 @@ export function ConsultationForm(props: Props) {
         <div className="vaccine-field">
           <label htmlFor={`${p}-weight`}>Peso (kg)</label>
           <input {...field("weightKg", `${p}-weight`)} inputMode="decimal" value={weight} maxLength={7} onChange={(event) => { setWeight(event.target.value); clearError("weightKg"); }} />
-          <span className="form-hint inline">Entre 0,01 y 150 kg. No cambia el peso de la ficha.</span>
+          <span className="form-hint inline">Entre 0,01 y 150 kg, hasta 2 decimales. No cambia el peso de la ficha.</span>
           {error("weightKg", `${p}-weight`)}
         </div>
 
         <div className="vaccine-field">
           <label htmlFor={`${p}-temperature`}>Temperatura (°C)</label>
           <input {...field("temperatureC", `${p}-temperature`)} inputMode="decimal" value={temperature} maxLength={5} onChange={(event) => { setTemperature(event.target.value); clearError("temperatureC"); }} />
-          <span className="form-hint inline">Entre 30 y 45 °C.</span>
+          <span className="form-hint inline">Entre 30 y 45 °C, hasta 1 decimal.</span>
           {error("temperatureC", `${p}-temperature`)}
         </div>
       </div>

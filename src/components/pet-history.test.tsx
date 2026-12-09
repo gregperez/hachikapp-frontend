@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Consultation, HistoryEntry, Vaccine } from "@/lib/types";
@@ -116,13 +116,46 @@ describe("PetHistory", () => {
     expect(screen.queryByRole("button", { name: "Ver más" })).toBeNull();
   });
 
-  it("keeps the loaded entries and offers Reintentar when Ver más fails", async () => {
+  it("keeps the loaded entries and shows the error when Ver más fails", async () => {
     pages = { "": { data: [entryOf(consultation({ id: "c1" }))], hasNext: true, nextCursor: "bad" } };
     stub((call) => call.url.includes("cursor=bad") ? problem(422, "History query contains invalid fields") : undefined);
     render(<PetHistory petId={PET} />);
     await userEvent.click(await screen.findByRole("button", { name: "Ver más" }));
     expect(await screen.findByText("No pudimos cargar más entradas del historial. Recarga la página.")).toBeInTheDocument();
     expect(screen.getByText("Control")).toBeInTheDocument();
+  });
+
+  it("does not repeat an entry that comes again on the next page", async () => {
+    pages = {
+      "": { data: [entryOf(consultation({ id: "c1", kind: "control" }))], hasNext: true, nextCursor: "p2" },
+      p2: { data: [entryOf(consultation({ id: "c1", kind: "control" })), entryOf(consultation({ id: "c2", kind: "dental" }))], hasNext: false },
+    };
+    stub();
+    render(<PetHistory petId={PET} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Ver más" }));
+    expect(await screen.findByText("Dental")).toBeInTheDocument();
+    expect(screen.getAllByText("Control")).toHaveLength(1);
+    expect(document.querySelectorAll("li.history-entry")).toHaveLength(2);
+  });
+
+  it("drops a Ver más page that arrives after the history was reloaded", async () => {
+    pages = { "": { data: [entryOf(consultation({ id: "c1", kind: "control" }))], hasNext: true, nextCursor: "late" } };
+    let release: (response: Response) => void = () => {};
+    const late = new Promise<Response>((resolve) => { release = resolve; });
+    stub((call) => call.url.includes("cursor=late") ? (late as unknown as Response) : undefined);
+    render(<PetHistory petId={PET} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Ver más" }));
+    // While that page is in flight, a delete reloads the history from the first page.
+    await userEvent.click(screen.getByRole("button", { name: /^Eliminar consulta/ }));
+    only([entryOf(consultation({ id: "c3", kind: "surgery" }))]);
+    await userEvent.click(within(screen.getByRole("group", { name: /Confirmar eliminación/ })).getByRole("button", { name: "Eliminar" }));
+    expect(await screen.findByText("Cirugía")).toBeInTheDocument();
+    await act(async () => {
+      release(json({ data: [entryOf(consultation({ id: "c2", kind: "dental" }))], limit: 20, hasNext: true, nextCursor: "stale" }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(screen.queryByText("Dental")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ver más" })).toBeNull();
   });
 
   it("unfolds the full detail with the attachments", async () => {
@@ -138,11 +171,14 @@ describe("PetHistory", () => {
     render(<PetHistory petId={PET} />);
     expect(await screen.findByText("2 adjuntos")).toBeInTheDocument();
     expect(screen.queryByText("12,5 kg")).toBeNull();
+    expect(screen.getByText("Otitis")).toBeInTheDocument();
     const toggle = screen.getByRole("button", { name: "Ver detalle" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(toggle);
     expect(screen.getByRole("button", { name: "Ocultar detalle" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("12,5 kg")).toBeInTheDocument();
+    // The summary line is hidden while the detail is open, so the diagnosis is shown once.
+    expect(screen.getAllByText("Otitis")).toHaveLength(1);
     expect(screen.getByText("38,6 °C")).toBeInTheDocument();
     expect(screen.getByText("Decaído desde ayer")).toBeInTheDocument();
     expect(screen.getByText("Gotas cada 12 horas")).toBeInTheDocument();
