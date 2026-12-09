@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureConsole } from "@/test/console";
@@ -37,6 +37,7 @@ function problem(status: number, detail: string, code?: string, errors?: Array<{
 type Call = { url: string; method: string; body?: string };
 let calls: Call[];
 let resetAnswer: () => Response | Promise<Response>;
+let configAnswer: () => Response;
 
 const realFetch = globalThis.fetch;
 
@@ -44,11 +45,16 @@ function renderPage() {
   globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const call: Call = { url: String(url), method: init?.method ?? "GET", body: init?.body as string | undefined };
     calls.push(call);
+    if (call.url === "/api/backend/v1/public/config" && call.method === "GET") return configAnswer();
     if (call.url === "/api/backend/v1/auth/reset-password" && call.method === "POST") return resetAnswer();
     return problem(401, "Unauthorized");
   }) as unknown as typeof fetch;
   // Rendered on its own: no SessionProvider, as the public route has none.
   render(<ResetPasswordPage />);
+}
+
+function config(passwordMinLength: number) {
+  return new Response(JSON.stringify({ status: 200, message: "Ok", data: { signupEnabled: false, passwordMinLength } }), { status: 200, headers: { "Content-Type": "application/json" } });
 }
 
 const resetCalls = () => calls.filter((call) => call.url === "/api/backend/v1/auth/reset-password");
@@ -63,22 +69,51 @@ describe("ResetPasswordPage", () => {
   beforeEach(() => {
     calls = [];
     resetAnswer = () => new Response(null, { status: 204 });
+    configAnswer = () => config(8);
   });
   afterEach(() => {
     globalThis.fetch = realFetch;
   });
 
-  it("calls nothing until the form is sent", () => {
+  it("only reads the public config until the form is sent", async () => {
     renderPage();
     expect(screen.getByRole("heading", { name: "Elige una nueva contraseña" })).toBeInTheDocument();
-    expect(calls).toHaveLength(0);
+    await waitFor(() => expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual(["GET /api/backend/v1/public/config"]));
+  });
+
+  it("shows and applies the minimum length from the public config", async () => {
+    configAnswer = () => config(20);
+    renderPage();
+    expect(await screen.findByText("Entre 20 y 128 caracteres")).toBeInTheDocument();
+    // 19 characters: enough for the default of 8, short for the live 20.
+    await fill("Huellas-Felices-202");
+    expect(await screen.findByText("La contraseña no cumple los requisitos indicados.")).toBeInTheDocument();
+    expect(resetCalls()).toHaveLength(0);
+  });
+
+  it("accepts a password at the live minimum", async () => {
+    configAnswer = () => config(10);
+    renderPage();
+    expect(await screen.findByText("Entre 10 y 128 caracteres")).toBeInTheDocument();
+    await fill("Huellas-10");
+    expect(await screen.findByRole("heading", { name: DONE })).toBeInTheDocument();
+    expect(resetCalls()).toHaveLength(1);
+  });
+
+  it("uses the minimum of 8 when the config cannot be read", async () => {
+    configAnswer = () => problem(503, "Service unavailable");
+    renderPage();
+    await waitFor(() => expect(calls.some((call) => call.url === "/api/backend/v1/public/config")).toBe(true));
+    expect(await screen.findByText("Entre 8 y 128 caracteres")).toBeInTheDocument();
+    await fill("Huellas8");
+    expect(await screen.findByRole("heading", { name: DONE })).toBeInTheDocument();
   });
 
   it("sends the token from the route with the password and links to the login", async () => {
     renderPage();
     await fill(GOOD);
     expect(await screen.findByRole("heading", { name: DONE })).toBeInTheDocument();
-    expect(calls.map((call) => call.url)).toEqual(["/api/backend/v1/auth/reset-password"]);
+    expect(resetCalls()).toHaveLength(1);
     expect(JSON.parse(resetCalls()[0].body ?? "")).toEqual({ token: TOKEN, password: GOOD });
     expect(screen.getByRole("link", { name: /Iniciar sesión/ })).toHaveAttribute("href", "/login");
     expect(screen.queryByLabelText("Nueva contraseña")).not.toBeInTheDocument();

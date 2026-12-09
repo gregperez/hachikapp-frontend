@@ -21,6 +21,7 @@ function json(data: unknown, status = 200) {
 
 type Call = { url: string; method: string; body?: unknown };
 let calls: Call[];
+let passwordMinLength: number;
 const realFetch = globalThis.fetch;
 
 function stub() {
@@ -31,6 +32,7 @@ function stub() {
     if (call.method === "GET" && path.startsWith("v1/users?")) return json({ data: all, hasNext: false, nextCursor: "" });
     const detail = path.match(/^v1\/users\/([^/?]+)$/);
     if (call.method === "GET" && detail) return json(all.find((u) => u.id === detail[1]));
+    if (call.method === "GET" && path === "v1/public/config") return json({ signupEnabled: false, passwordMinLength });
     if (call.method === "GET" && path.startsWith("v1/roles")) return json({ data: [], hasNext: false, nextCursor: "" });
     return json({});
   }) as unknown as typeof fetch;
@@ -53,6 +55,7 @@ async function fillCommon() {
 describe("UsersPage", () => {
   beforeEach(() => {
     calls = [];
+    passwordMinLength = 8;
     stub();
   });
   afterEach(() => {
@@ -80,6 +83,19 @@ describe("UsersPage", () => {
     await waitFor(() => expect(writes("POST")).toHaveLength(1));
     expect(writes("POST")[0].url).toBe("/api/backend/v1/users");
     expect(JSON.parse(writes("POST")[0].body as string)).toEqual({ name: "Vera Soto", email: "vera@example.com", password: "Una-clave-muy-larga-2026!" });
+  });
+
+  it("asks for the minimum length from the public config", async () => {
+    passwordMinLength = 30;
+    render(<UsersPage />);
+    await openCreate();
+    expect(await screen.findByText("Entre 30 y 128 caracteres")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Contraseña temporal/)).toHaveAttribute("placeholder", "Mínimo 30 caracteres");
+    // 25 characters: enough for the default of 8, short for the live 30.
+    await fillCommon();
+    await userEvent.click(screen.getByRole("button", { name: "Crear usuario" }));
+    expect(await screen.findByText("La contraseña no cumple los requisitos indicados.")).toBeInTheDocument();
+    expect(writes("POST")).toHaveLength(0);
   });
 
   it("creates a vet with account type, professional name and clinic", async () => {

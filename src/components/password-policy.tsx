@@ -1,8 +1,8 @@
 "use client";
 
+import { DEFAULT_PASSWORD_MIN_LENGTH } from "@/lib/settings";
 import { Check, Circle, Info } from "lucide-react";
 
-const MIN_PASSWORD_LENGTH = 15;
 const MAX_PASSWORD_LENGTH = 128;
 
 function normalize(value: string) {
@@ -17,21 +17,28 @@ function contextualTokens(name: string, email: string) {
     .filter((token) => Array.from(token).length >= 3);
 }
 
-export function visiblePasswordChecks(password: string, name = "", email = "") {
+/** minLength is the live minimum from the public config (Ajustes); the server checks it again. */
+export function visiblePasswordChecks(password: string, name = "", email = "", minLength = DEFAULT_PASSWORD_MIN_LENGTH) {
   const length = Array.from(password).length;
   const normalizedPassword = normalize(password);
   const includesContext = contextualTokens(name, email).some((token) => normalizedPassword.includes(token));
+  const validLength = length >= minLength && length <= MAX_PASSWORD_LENGTH;
 
   return {
-    validLength: length >= MIN_PASSWORD_LENGTH && length <= MAX_PASSWORD_LENGTH,
+    validLength,
     excludesPersonalData: !includesContext,
-    valid: length >= MIN_PASSWORD_LENGTH && length <= MAX_PASSWORD_LENGTH && !includesContext,
+    valid: validLength && !includesContext,
     length,
   };
 }
 
-export function PasswordPolicy({ password, name, email }: { password: string; name?: string; email?: string }) {
-  const checks = visiblePasswordChecks(password, name, email);
+export function PasswordPolicy({ password, name, email, minLength = DEFAULT_PASSWORD_MIN_LENGTH }: {
+  password: string;
+  name?: string;
+  email?: string;
+  minLength?: number;
+}) {
+  const checks = visiblePasswordChecks(password, name, email, minLength);
   const hasValue = password.length > 0;
 
   return (
@@ -39,7 +46,7 @@ export function PasswordPolicy({ password, name, email }: { password: string; na
       <strong>La contraseña debe cumplir lo siguiente:</strong>
       <ul>
         <PolicyItem met={checks.validLength} active={hasValue}>
-          Entre {MIN_PASSWORD_LENGTH} y {MAX_PASSWORD_LENGTH} caracteres
+          Entre {minLength} y {MAX_PASSWORD_LENGTH} caracteres
           {hasValue && <small> ({checks.length})</small>}
         </PolicyItem>
         <PolicyItem met={checks.excludesPersonalData} active={hasValue}>

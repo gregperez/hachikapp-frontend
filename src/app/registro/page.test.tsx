@@ -185,6 +185,32 @@ describe("SignupPage", () => {
     expect(signupCalls()).toHaveLength(0);
   });
 
+  it("shows and applies the minimum length from the public config", async () => {
+    configAnswer = () => json(200, { status: 200, message: "Ok", data: { signupEnabled: true, passwordMinLength: 20 } });
+    await renderPage();
+    expect(await screen.findByText("Entre 20 y 128 caracteres")).toBeInTheDocument();
+    // 19 characters: enough for the default of 8, short for the live 20.
+    await fillOwner({ password: "Huellas-Felices-202" });
+    await submit();
+    expect(await screen.findByText("La contraseña no cumple los requisitos indicados.")).toBeInTheDocument();
+    expect(signupCalls()).toHaveLength(0);
+  });
+
+  it("accepts a password at the live minimum", async () => {
+    configAnswer = () => json(200, { status: 200, message: "Ok", data: { signupEnabled: true, passwordMinLength: 10 } });
+    await renderPage();
+    expect(await screen.findByText("Entre 10 y 128 caracteres")).toBeInTheDocument();
+    await fillOwner({ password: "Huellas-10" });
+    await submit();
+    expect(await screen.findByRole("heading", { name: CHECK_EMAIL })).toBeInTheDocument();
+    expect(signupCalls()).toHaveLength(1);
+  });
+
+  it("uses the minimum of 8 when the config does not carry one", async () => {
+    await renderPage();
+    expect(await screen.findByText("Entre 8 y 128 caracteres")).toBeInTheDocument();
+  });
+
   it("rejects a password containing the name before sending it", async () => {
     await renderPage();
     await fillOwner({ name: "Ana Pérez", password: "mi-perro-quiere-a-Pérez-2026" });

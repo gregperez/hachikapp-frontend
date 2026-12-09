@@ -4,6 +4,7 @@ import { PasswordPolicy, visiblePasswordChecks } from "@/components/password-pol
 import { LoadingState, Notice } from "@/components/ui";
 import { getPublicConfig, signup } from "@/lib/account";
 import { ApiError, errorMessage } from "@/lib/api";
+import { DEFAULT_PASSWORD_MIN_LENGTH } from "@/lib/settings";
 import type { AccountType } from "@/lib/types";
 import { ArrowRight, MailCheck, UserPlus } from "lucide-react";
 import Link from "next/link";
@@ -37,6 +38,7 @@ const INVALID_PROFILE = "Revisa el tipo de cuenta y los datos profesionales.";
  */
 export default function SignupPage() {
   const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [passwordMinLength, setPasswordMinLength] = useState(DEFAULT_PASSWORD_MIN_LENGTH);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -51,7 +53,9 @@ export default function SignupPage() {
   useEffect(() => {
     let active = true;
     void getPublicConfig().then((config) => {
-      if (active) setEnabled(config.signupEnabled);
+      if (!active) return;
+      setEnabled(config.signupEnabled);
+      setPasswordMinLength(config.passwordMinLength);
     });
     return () => {
       active = false;
@@ -70,7 +74,7 @@ export default function SignupPage() {
       setError(CHECK_FIELDS);
       return;
     }
-    if (!visiblePasswordChecks(password, name, email).valid) {
+    if (!visiblePasswordChecks(password, name, email, passwordMinLength).valid) {
       setError(POLICY_UNMET);
       return;
     }
@@ -192,7 +196,7 @@ export default function SignupPage() {
         <label htmlFor="signup-password">Contraseña</label>
         <input {...inputProps("password")} type="password" value={password} maxLength={128} autoComplete="new-password" onChange={(event) => setPassword(event.target.value)} />
         {fieldError("password")}
-        <PasswordPolicy password={password} name={name} email={email} />
+        <PasswordPolicy password={password} name={name} email={email} minLength={passwordMinLength} />
 
         <button type="submit" className="button primary public-action" disabled={sending}>
           {sending ? <><span className="spinner" /> Creando…</> : <><UserPlus size={16} /> Crear cuenta</>}

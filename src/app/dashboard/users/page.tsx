@@ -5,6 +5,7 @@ import { PasswordPolicy, visiblePasswordChecks } from "@/components/password-pol
 import { setVerification } from "@/lib/access";
 import { api, dataOf, errorMessage } from "@/lib/api";
 import { formatDate, initials } from "@/lib/format";
+import { usePasswordMinLength } from "@/lib/password-policy";
 import type { ApiEnvelope, CursorPage, Role, User } from "@/lib/types";
 import { BadgeCheck, ChevronLeft, ChevronRight, Eye, EyeOff, MoreHorizontal, Plus, Search, ShieldCheck, UserCog, Users } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
@@ -205,6 +206,7 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const passwordMinLength = usePasswordMinLength();
   const [accountType, setAccountType] = useState<"owner" | "vet">("owner");
   const [professionalName, setProfessionalName] = useState("");
   const [clinic, setClinic] = useState("");
@@ -223,7 +225,7 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!visiblePasswordChecks(password, name, email).valid) {
+    if (!visiblePasswordChecks(password, name, email, passwordMinLength).valid) {
       setError("La contraseña no cumple los requisitos indicados.");
       return;
     }
@@ -262,13 +264,13 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
         <label>
           Contraseña temporal
           <span className="password-field">
-            <input name="password" type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} minLength={15} maxLength={128} placeholder="Mínimo 15 caracteres" autoComplete="new-password" required />
+            <input name="password" type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} minLength={passwordMinLength} maxLength={128} placeholder={`Mínimo ${passwordMinLength} caracteres`} autoComplete="new-password" required />
             <button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "Ocultar contraseña temporal" : "Mostrar contraseña temporal"} title={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}>
               {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
           </span>
         </label>
-        <PasswordPolicy password={password} name={name} email={email} />
+        <PasswordPolicy password={password} name={name} email={email} minLength={passwordMinLength} />
         <p className="form-hint">Compártela por un canal seguro y solicita cambiarla al ingresar.</p>
         <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Cancelar</button><button className="button primary" disabled={submitting}>{submitting ? "Creando…" : "Crear usuario"}</button></div>
       </form>

@@ -1,4 +1,5 @@
 import { api, dataOf } from "@/lib/api";
+import { DEFAULT_PASSWORD_MIN_LENGTH, MAX_PASSWORD_MIN_LENGTH } from "@/lib/settings";
 import type { AccountType, ApiEnvelope } from "@/lib/types";
 
 /**
@@ -6,7 +7,11 @@ import type { AccountType, ApiEnvelope } from "@/lib/types";
  * password recovery. None needs a session. Tokens only travel in request bodies.
  */
 
-export type PublicConfig = { signupEnabled: boolean };
+export type PublicConfig = {
+  signupEnabled: boolean;
+  /** Minimum length of a new password (Ajustes, 8-64). */
+  passwordMinLength: number;
+};
 
 export type SignupInput = {
   name: string;
@@ -23,14 +28,22 @@ function post(body: unknown): RequestInit {
   return { method: "POST", body: JSON.stringify(body) };
 }
 
-/** Feature switches the pages need before login. Any failure hides signup. */
+/**
+ * Settings the pages need before login. Any failure hides signup; a missing or unreadable
+ * minimum gives 8 (the server applies the real one anyway).
+ */
 export async function getPublicConfig(): Promise<PublicConfig> {
   try {
-    const config = dataOf(await api<ApiEnvelope<Partial<PublicConfig> | null>>("v1/public/config"));
-    return { signupEnabled: config?.signupEnabled === true };
+    const config = dataOf(await api<ApiEnvelope<Partial<Record<keyof PublicConfig, unknown>> | null>>("v1/public/config"));
+    return { signupEnabled: config?.signupEnabled === true, passwordMinLength: readPasswordMinLength(config?.passwordMinLength) };
   } catch {
-    return { signupEnabled: false };
+    return { signupEnabled: false, passwordMinLength: DEFAULT_PASSWORD_MIN_LENGTH };
   }
+}
+
+function readPasswordMinLength(value: unknown): number {
+  const valid = typeof value === "number" && Number.isInteger(value) && value >= DEFAULT_PASSWORD_MIN_LENGTH && value <= MAX_PASSWORD_MIN_LENGTH;
+  return valid ? value : DEFAULT_PASSWORD_MIN_LENGTH;
 }
 
 /** The backend answers the same 202 whether or not the email already has an account. */

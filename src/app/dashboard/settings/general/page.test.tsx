@@ -24,6 +24,9 @@ import GeneralSettingsPage from "./page";
 
 const SIGNUP_LABEL = "Permitir que cualquiera cree su cuenta";
 const RESEND_NOTE = "Sin un dominio verificado en Resend, solo recibe correos el dueño de la cuenta de Resend.";
+const MIN_LENGTH_LABEL = "Largo mínimo de contraseña";
+const MIN_LENGTH_NOTE = "Aplica a registro, restablecer, invitaciones y cambios de contraseña.";
+const MIN_LENGTH_RANGE = "Usa un número entero entre 8 y 64.";
 
 const remoteSettings: AppSettings = {
   displayName: "Acme Console",
@@ -31,6 +34,7 @@ const remoteSettings: AppSettings = {
   defaultLocale: "en",
   version: 3,
   signupEnabled: false,
+  passwordMinLength: 10,
 };
 
 function json(data: unknown, status = 200) {
@@ -189,6 +193,100 @@ describe("GeneralSettingsPage", () => {
     expect(await screen.findByDisplayValue("Otro")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: SIGNUP_LABEL })).toBeChecked();
     expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
+  });
+
+  it("shows the loaded minimum password length with its note", async () => {
+    user = makeUser({ permissions: [permission(ENTITY_IDS.SETTINGS, { read: true })] });
+    renderPage();
+    await screen.findByDisplayValue("Acme Console");
+    const input = screen.getByRole("spinbutton", { name: MIN_LENGTH_LABEL }) as HTMLInputElement;
+    expect(input.value).toBe("10");
+    expect(input).toHaveAttribute("min", "8");
+    expect(input).toHaveAttribute("max", "64");
+    expect(document.getElementById(input.getAttribute("aria-describedby") ?? "")).toHaveTextContent(MIN_LENGTH_NOTE);
+    expect(input).toBeDisabled();
+  });
+
+  it("sends passwordMinLength when it changes", async () => {
+    const actor = userEvent.setup();
+    putAnswer = () => json({ ...remoteSettings, passwordMinLength: 12, version: 4 });
+    renderPage();
+    await screen.findByDisplayValue("Acme Console");
+    const input = screen.getByRole("spinbutton", { name: MIN_LENGTH_LABEL });
+    expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
+    await actor.clear(input);
+    await actor.type(input, "12");
+    await actor.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("La configuración se actualizó.")).toBeInTheDocument();
+    expect(lastPutBody()).toEqual({ version: 3, displayName: "Acme Console", logoUrl: "", defaultLocale: "en", passwordMinLength: 12 });
+    expect((screen.getByRole("spinbutton", { name: MIN_LENGTH_LABEL }) as HTMLInputElement).value).toBe("12");
+    expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
+  });
+
+  it("omits passwordMinLength when only the name changes", async () => {
+    const actor = userEvent.setup();
+    putAnswer = () => json({ ...remoteSettings, displayName: "Nueva", version: 4 });
+    renderPage();
+    const name = await screen.findByDisplayValue("Acme Console");
+    await actor.clear(name);
+    await actor.type(name, "Nueva");
+    await actor.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("La configuración se actualizó.")).toBeInTheDocument();
+    expect(lastPutBody()).not.toHaveProperty("passwordMinLength");
+  });
+
+  it("is not dirty when the minimum is typed back to the loaded value", async () => {
+    const actor = userEvent.setup();
+    renderPage();
+    await screen.findByDisplayValue("Acme Console");
+    const input = screen.getByRole("spinbutton", { name: MIN_LENGTH_LABEL });
+    await actor.clear(input);
+    await actor.type(input, "12");
+    expect(screen.getByRole("button", { name: "Guardar" })).toBeEnabled();
+    await actor.clear(input);
+    await actor.type(input, "10");
+    expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
+  });
+
+  for (const value of ["7", "65"]) {
+    it(`blocks ${value} locally without sending`, async () => {
+      const actor = userEvent.setup();
+      renderPage();
+      await screen.findByDisplayValue("Acme Console");
+      const input = screen.getByRole("spinbutton", { name: MIN_LENGTH_LABEL });
+      await actor.clear(input);
+      await actor.type(input, value);
+      await actor.click(screen.getByRole("button", { name: "Guardar" }));
+      expect(await screen.findByText(MIN_LENGTH_RANGE)).toBeInTheDocument();
+      expect(screen.getByRole("spinbutton", { name: MIN_LENGTH_LABEL })).toHaveAttribute("aria-invalid", "true");
+      expect(calls.filter((call) => call.method === "PUT")).toHaveLength(0);
+    });
+  }
+
+  it("blocks an empty minimum locally without sending", async () => {
+    const actor = userEvent.setup();
+    renderPage();
+    await screen.findByDisplayValue("Acme Console");
+    const input = screen.getByRole("spinbutton", { name: MIN_LENGTH_LABEL });
+    await actor.clear(input);
+    await actor.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText(MIN_LENGTH_RANGE)).toBeInTheDocument();
+    expect(calls.filter((call) => call.method === "PUT")).toHaveLength(0);
+  });
+
+  it("shows the server's passwordMinLength 422 on the field, not as a password policy error", async () => {
+    const actor = userEvent.setup();
+    putAnswer = () => problem(422, "invalid settings: passwordMinLength must be between 8 and 64", { code: "VALIDATION_ERROR" });
+    renderPage();
+    await screen.findByDisplayValue("Acme Console");
+    const input = screen.getByRole("spinbutton", { name: MIN_LENGTH_LABEL });
+    await actor.clear(input);
+    await actor.type(input, "12");
+    await actor.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText(MIN_LENGTH_RANGE)).toBeInTheDocument();
+    expect(screen.getByText("Revisa el largo mínimo de contraseña.")).toBeInTheDocument();
+    expect(screen.queryByText(/La contraseña no cumple/)).not.toBeInTheDocument();
+    expect(screen.getByRole("spinbutton", { name: MIN_LENGTH_LABEL })).toHaveAttribute("aria-invalid", "true");
   });
 
   it("offers retry when the backend is down", async () => {

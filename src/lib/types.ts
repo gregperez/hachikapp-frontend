@@ -96,6 +96,8 @@ export type AppSettings = PublicSettings & {
   version: number;
   /** Effective public signup switch: whether anyone can create an account. */
   signupEnabled: boolean;
+  /** Effective minimum password length (8-64; 8 while unset). */
+  passwordMinLength: number;
   updatedAt?: string;
   updatedBy?: string;
 };
