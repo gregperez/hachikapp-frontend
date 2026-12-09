@@ -103,3 +103,35 @@ describe("vaccine not found", () => {
     expect(errorMessage(new ApiError("The requested resource was not found", 404))).toBe("No encontramos lo que buscabas.");
   });
 });
+
+describe("deworming errors", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("translates the deworming problems from the API", () => {
+    expect(errorMessage(new ApiError("The pet already has 200 deworming records", 409))).toBe("Esta mascota ya tiene 200 registros de desparasitantes.");
+    expect(errorMessage(new ApiError("The deworming was updated by someone else", 409)))
+      .toBe("Alguien más actualizó este desparasitante. Recarga para ver los cambios.");
+    expect(errorMessage(new ApiError("The photo must be a JPEG or PNG", 422))).toBe("La foto debe ser JPEG o PNG.");
+    expect(errorMessage(new ApiError("Deworming contains invalid fields", 422))).toBe("Revisa los datos marcados en el formulario.");
+  });
+
+  async function failure(path: string): Promise<unknown> {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(
+      JSON.stringify({ title: "Not found", detail: "The requested resource was not found", status: 404 }),
+      { status: 404, headers: { "Content-Type": "application/problem+json" } },
+    )));
+    try {
+      await api(path, { method: "PUT", body: "{}" });
+    } catch (caught) {
+      return caught;
+    }
+    throw new Error("expected the request to fail");
+  }
+
+  it("says the deworming was not found for a 404 on a deworming route", async () => {
+    expect(errorMessage(await failure("v1/pets/p1/dewormings/d1"))).toBe("No encontramos este desparasitante");
+    expect(errorMessage(await failure("/v1/pets/p1/dewormings"))).toBe("No encontramos este desparasitante");
+    expect(errorMessage(await failure("v1/pets/p1/dewormings/d1/photo"))).toBe("No encontramos este desparasitante");
+    expect(errorMessage(await failure("v1/pets/p1/vaccines/v1"))).toBe("No encontramos esta vacuna");
+  });
+});

@@ -4,7 +4,7 @@ import { PetAccess } from "@/components/pet-access";
 import { PetAvatar } from "@/components/pet-avatar";
 import { PetScans } from "@/components/pet-scans";
 import { PetTags } from "@/components/pet-tags";
-import { PetVaccines } from "@/components/pet-vaccines";
+import { PetDewormings, PetVaccines } from "@/components/pet-vaccines";
 import { LoadingState, Modal, Notice, PageHeader } from "@/components/ui";
 import { WalkerComments } from "@/components/walker-comments";
 import { api, dataOf, errorMessage } from "@/lib/api";
@@ -225,6 +225,7 @@ function PetDetail() {
         <PetTags petId={pet.id} />
         <PetScans petId={pet.id} />
         <PetVaccines petId={pet.id} species={pet.species} />
+        <PetDewormings petId={pet.id} species={pet.species} />
         <PetAccess petId={pet.id} />
         <WalkerComments petId={pet.id} />
       </div>

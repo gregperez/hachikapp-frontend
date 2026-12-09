@@ -162,6 +162,24 @@ describe("vet uploads on the shared vaccine routes", () => {
   });
 });
 
+describe("deworming photo uploads", () => {
+  it("forwards X-Filename on owner and shared deworming photo PUTs", () => {
+    expect(uploadFilenameHeader("PUT", "v1/pets/p1/dewormings/d1/photo", "a.png")).toEqual({ "X-Filename": "a.png" });
+    expect(uploadFilenameHeader("PUT", "v1/shared/pets/p1/dewormings/d1/photo", "a.png")).toEqual({ "X-Filename": "a.png" });
+    expect(uploadFilenameHeader("POST", "v1/pets/p1/dewormings/d1/photo", "a.png")).toBeUndefined();
+    expect(uploadFilenameHeader("PUT", "v1/pets/p1/dewormings/d1", "a.png")).toBeUndefined();
+    expect(uploadFilenameHeader("PUT", "v1/pets/p1/dewormings/d1/photo/extra", "a.png")).toBeUndefined();
+  });
+
+  it("has no certificate: never forwards a PDF or its name", () => {
+    expect(uploadFilenameHeader("PUT", "v1/pets/p1/dewormings/d1/certificate", "c.pdf")).toBeUndefined();
+    expect(uploadFilenameHeader("PUT", "v1/shared/pets/p1/dewormings/d1/certificate", "c.pdf")).toBeUndefined();
+    expect(forwardedContentType("application/pdf", "v1/pets/p1/dewormings/d1/certificate")).toBeUndefined();
+    expect(forwardedContentType("application/pdf", "v1/pets/p1/dewormings/d1/photo")).toBeUndefined();
+    expect(forwardedContentType("image/png", "v1/pets/p1/dewormings/d1/photo")).toEqual({ "Content-Type": "image/png" });
+  });
+});
+
 describe("proxyResponseHeaders with Content-Disposition", () => {
   it("passes the upstream disposition through for non-JSON responses, with nosniff", () => {
     expect(proxyResponseHeaders("application/pdf", "private, no-store", 'attachment; filename="c.pdf"')).toEqual({

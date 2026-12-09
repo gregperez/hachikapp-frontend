@@ -120,6 +120,18 @@ describe("NotificationsList", () => {
     await waitFor(() => expect(nav.pushed).toEqual([`/dashboard/pets/${PET}#vacunas`]));
   });
 
+  it("goes to the dewormings section for a deworming notification", async () => {
+    const deworming = item({
+      id: "n10", kind: "deworming_due", vaccineId: "d1", tagId: undefined,
+      payload: { petName: "Luna", productName: "Interno y externo combinado", dueOn: "2026-12-09", appliedOn: "2026-11-09" },
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(page([{ ...deworming, readAt: "2026-12-09T10:00:00Z" }])));
+    render(<NotificationsList />);
+    expect(await screen.findByText("Próxima aplicación: 9 de diciembre de 2026")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Luna: hoy le toca desparasitar \(Interno y externo combinado\)/ }));
+    await waitFor(() => expect(nav.pushed).toEqual([`/dashboard/pets/${PET}#desparasitantes`]));
+  });
+
   it("still navigates when marking as read fails", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(page([item({ id: "n1" })]))

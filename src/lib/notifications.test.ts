@@ -149,6 +149,34 @@ describe("vaccine notifications", () => {
   });
 });
 
+describe("deworming notifications", () => {
+  const payload = { petName: "Hachi", productName: "Collar antipulgas y garrapatas", dueOn: "2026-12-16", appliedOn: "2026-06-16" };
+  const dewormingNotification = (kind: AppNotification["kind"]): AppNotification => ({
+    id: "n4", kind, petId: "pet-1", vaccineId: "d1", payload, createdAt: "2026-12-09T12:00:00Z",
+  });
+
+  it("uses the email subjects as titles and the long date as body", () => {
+    expect(notificationText(dewormingNotification("deworming_due_soon"))).toEqual({
+      title: "Hachi: en 7 días le toca desparasitar (Collar antipulgas y garrapatas)",
+      body: "Próxima aplicación: 16 de diciembre de 2026",
+    });
+    expect(notificationText(dewormingNotification("deworming_due"))).toEqual({
+      title: "Hachi: hoy le toca desparasitar (Collar antipulgas y garrapatas)",
+      body: "Próxima aplicación: 16 de diciembre de 2026",
+    });
+    expect(notificationText(dewormingNotification("deworming_overdue"))).toEqual({
+      title: "Hachi: la desparasitación (Collar antipulgas y garrapatas) está pendiente",
+      body: "Próxima aplicación: 16 de diciembre de 2026",
+    });
+  });
+
+  it("links deworming notifications to the dewormings section", () => {
+    expect(notificationHref(dewormingNotification("deworming_due_soon"))).toBe("/dashboard/pets/pet-1#desparasitantes");
+    expect(notificationHref(dewormingNotification("deworming_due"))).toBe("/dashboard/pets/pet-1#desparasitantes");
+    expect(notificationHref(dewormingNotification("deworming_overdue"))).toBe("/dashboard/pets/pet-1#desparasitantes");
+  });
+});
+
 describe("access and walker notifications", () => {
   const make = (kind: AppNotification["kind"], payload: Partial<AppNotification["payload"]>): AppNotification => ({
     id: "n3", kind, petId: "pet-1", payload: { petName: "Hachi", ...payload }, createdAt: "2026-12-08T12:00:00Z",

@@ -50,11 +50,13 @@ export function forwardedContentType(contentType: string | null, apiPath?: strin
 
 /** Vaccine file uploads: the owner route and the vet route under v1/shared/. */
 const VACCINE_UPLOAD_PATH = /^v1\/(shared\/)?pets\/[^/]+\/vaccines\/[^/]+\/(photo|certificate)$/;
+/** Deworming photo uploads (dewormings have no certificate), owner and vet routes. */
+const DEWORMING_UPLOAD_PATH = /^v1\/(shared\/)?pets\/[^/]+\/dewormings\/[^/]+\/photo$/;
 
-/** The original file name (URI-encoded by the client) is forwarded only on vaccine photo/certificate uploads. */
+/** The original file name (URI-encoded by the client) is forwarded only on vaccine photo/certificate and deworming photo uploads. */
 export function uploadFilenameHeader(method: string, apiPath: string, filename: string | null | undefined): Record<string, string> | undefined {
   const value = filename?.trim();
-  if (!value || method !== "PUT" || !VACCINE_UPLOAD_PATH.test(apiPath)) return undefined;
+  if (!value || method !== "PUT" || !(VACCINE_UPLOAD_PATH.test(apiPath) || DEWORMING_UPLOAD_PATH.test(apiPath))) return undefined;
   return { "X-Filename": value };
 }
 

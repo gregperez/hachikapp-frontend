@@ -60,6 +60,7 @@ type Call = { url: string; method: string; body?: unknown };
 let calls: Call[];
 let petAnswer: () => Response;
 let list: SharedVaccine[];
+let dewormingList: SharedVaccine[];
 
 const realFetch = globalThis.fetch;
 const base = `/api/backend/v1/shared/pets/${PET_ID}`;
@@ -71,6 +72,8 @@ function renderPage() {
     if (call.url === base) return petAnswer();
     if (call.url === `${base}/vaccines` && call.method === "GET") return json(list);
     if (call.url === `${base}/vaccines` && call.method === "POST") return json(dose({ id: "v-new", ...JSON.parse(call.body as string) }), 201);
+    if (call.url === `${base}/dewormings` && call.method === "GET") return json(dewormingList);
+    if (call.url === `${base}/dewormings` && call.method === "POST") return json(dose({ id: "d-new", ...JSON.parse(call.body as string) }), 201);
     if (call.method === "DELETE") return new Response(null, { status: 204 });
     return problem(404, "The requested resource was not found");
   }) as unknown as typeof fetch;
@@ -81,6 +84,7 @@ describe("PatientPage", () => {
   beforeEach(() => {
     calls = [];
     list = vaccines;
+    dewormingList = [];
     petAnswer = () => json(pet);
   });
   afterEach(() => {
@@ -166,5 +170,38 @@ describe("PatientPage", () => {
     const confirm = screen.getByRole("group", { name: "Confirmar eliminación de Antirrábica" });
     await userEvent.click(within(confirm).getByRole("button", { name: "Eliminar" }));
     await waitFor(() => expect(calls.some((call) => call.method === "DELETE" && call.url === `${base}/vaccines/v-own`)).toBe(true));
+  });
+
+  it("shows the #desparasitantes section: every application, changes only on the ones the vet signed", async () => {
+    dewormingList = [
+      dose({ id: "d-own", name: "Antiparasitario interno (comprimido o jarabe)", periodKind: "months", periodValue: 3, hasPhoto: true }),
+      dose({ id: "d-other", name: "Collar antipulgas y garrapatas", periodKind: "months", periodValue: 6, recordedByLabel: "Dr. Otro, Clínica Norte", signedByMe: false }),
+    ];
+    renderPage();
+    const product = await screen.findByText("Antiparasitario interno (comprimido o jarabe)");
+    const section = document.getElementById("desparasitantes") as HTMLElement;
+    expect(section.contains(product)).toBe(true);
+    expect(within(section).getByRole("heading", { name: "Desparasitantes" })).toBeInTheDocument();
+    const mine = product.closest("li") as HTMLElement;
+    expect(within(mine).getByText("Registrado por Dra. Vera Soto, Clínica Sur (verificado)")).toBeInTheDocument();
+    expect(within(mine).getByRole("button", { name: "Editar Antiparasitario interno (comprimido o jarabe)" })).toBeInTheDocument();
+    expect(within(mine).getByRole("link", { name: "Ver foto" })).toHaveAttribute("href", `${base}/dewormings/d-own/photo`);
+    const other = within(section).getByText("Collar antipulgas y garrapatas").closest("li") as HTMLElement;
+    expect(within(other).getByText("Registrado por Dr. Otro, Clínica Norte (verificado)")).toBeInTheDocument();
+    expect(within(other).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("Registrar desparasitante opens the signed form and saves through the vet deworming route", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /Registrar desparasitante/ }));
+    expect(screen.queryByLabelText("Veterinario")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Certificado")).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Producto"), "Interno y externo combinado");
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(calls.some((call) => call.method === "POST" && call.url === `${base}/dewormings`)).toBe(true));
+    const body = JSON.parse(calls.find((call) => call.method === "POST")?.body as string);
+    expect(body).toEqual({ name: "Interno y externo combinado", appliedOn: body.appliedOn, periodKind: "months", periodValue: 1 });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Guardar" })).not.toBeInTheDocument());
+    expect(screen.getByText("Aún no hay desparasitantes registrados.")).toBeInTheDocument();
   });
 });
