@@ -217,6 +217,35 @@ describe("SignupPage", () => {
     expect(screen.getByLabelText("Contraseña")).toBeInTheDocument();
   });
 
+  it("marks the password field when the server rejects the password (422)", async () => {
+    signupAnswer = () => problem(422, "Password does not meet the current policy", "VALIDATION_ERROR");
+    await renderPage();
+    await fillOwner();
+    await submit();
+    const message = await screen.findByText("La contraseña no cumple la política vigente. Revisa los requisitos indicados.");
+    const input = screen.getByLabelText("Contraseña");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(message.id).not.toBe("");
+    expect(input.getAttribute("aria-describedby")).toBe(message.id);
+  });
+
+  it("shows the server's account type error under the account types (422)", async () => {
+    signupAnswer = () => problem(422, "Request contains invalid fields", "VALIDATION_ERROR", [{ field: "AccountType", code: "oneof" }]);
+    await renderPage();
+    await fillOwner();
+    await submit();
+    const message = await screen.findByText("Elige un tipo de cuenta");
+    expect(screen.getByRole("group", { name: "Tipo de cuenta" }).getAttribute("aria-describedby")).toBe(message.id);
+  });
+
+  it("announces form errors", async () => {
+    signupAnswer = () => problem(429, "Too many requests, try again later", "TOO_MANY_REQUESTS");
+    await renderPage();
+    await fillOwner();
+    await submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent(RATE_LIMITED);
+  });
+
   it("explains invalid professional data (422)", async () => {
     signupAnswer = () => problem(422, "The account type or professional data is not valid", "VALIDATION_ERROR");
     await renderPage();

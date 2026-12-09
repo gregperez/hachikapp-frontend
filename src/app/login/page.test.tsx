@@ -26,6 +26,8 @@ import LoginPage from "./page";
 
 const PASSWORD = "Paseos-Largos-por-el-Parque-2026";
 const RESEND = "Reenviar correo de verificación";
+const NOT_VERIFIED_NEUTRAL = "Tu correo aún no está verificado. Revisa tu bandeja de entrada.";
+const NOT_VERIFIED = () => problem(401, "Confirm your email address before signing in", "EMAIL_NOT_VERIFIED");
 
 function json(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -138,6 +140,37 @@ describe("LoginPage", () => {
     await logIn();
     await userEvent.click(await screen.findByRole("button", { name: RESEND }));
     expect(await screen.findByText("Hiciste muchos intentos. Espera un momento e intenta de nuevo.")).toBeInTheDocument();
+  });
+
+  it("announces the resend notice", async () => {
+    loginAnswer = NOT_VERIFIED;
+    await renderPage();
+    await logIn();
+    await userEvent.click(await screen.findByRole("button", { name: RESEND }));
+    await screen.findByText("Si el correo es válido, te enviamos un nuevo enlace.");
+    expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toContain("Si el correo es válido, te enviamos un nuevo enlace.");
+  });
+
+  it("shows a neutral line and no resend button on EMAIL_NOT_VERIFIED while signup is disabled", async () => {
+    configAnswer = () => json(200, { status: 200, message: "Ok", data: { signupEnabled: false } });
+    loginAnswer = NOT_VERIFIED;
+    await renderPage();
+    await screen.findByText("El acceso está reservado a usuarios autorizados.");
+    await logIn();
+    expect(await screen.findByText(NOT_VERIFIED_NEUTRAL)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: RESEND })).not.toBeInTheDocument();
+    expect(callsTo("v1/auth/resend-verification")).toHaveLength(0);
+  });
+
+  it("shows the neutral line, not a not-found error, when the resend answers 404", async () => {
+    loginAnswer = NOT_VERIFIED;
+    resendAnswer = () => problem(404, "The requested resource was not found", "NOT_FOUND");
+    await renderPage();
+    await logIn();
+    await userEvent.click(await screen.findByRole("button", { name: RESEND }));
+    expect(await screen.findByText(NOT_VERIFIED_NEUTRAL)).toBeInTheDocument();
+    expect(screen.queryByText("No encontramos lo que buscabas.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: RESEND })).not.toBeInTheDocument();
   });
 
   it("drops the resend button when the next attempt fails for another reason", async () => {

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { captureConsole } from "@/test/console";
 
 const TOKEN = "Vx7k-2QpLm_9RtYuIoPaSdFgHjKlZxCvBnM0123456";
 
@@ -38,21 +39,6 @@ let calls: Call[];
 let verifyAnswer: () => Response | Promise<Response>;
 
 const realFetch = globalThis.fetch;
-
-const LEVELS = ["log", "info", "warn", "error", "debug"] as const;
-
-/** Runs the steps with console output captured (and restored afterwards), returning what was logged. */
-async function captureConsole(steps: () => Promise<void>): Promise<string> {
-  const saved = LEVELS.map((level) => [level, console[level]] as const);
-  const logged: unknown[][] = [];
-  for (const level of LEVELS) console[level] = (...args: unknown[]) => { logged.push(args); };
-  try {
-    await steps();
-  } finally {
-    for (const [level, original] of saved) console[level] = original;
-  }
-  return JSON.stringify(logged);
-}
 
 function renderPage(strict = false) {
   globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {

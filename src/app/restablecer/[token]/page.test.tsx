@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { captureConsole } from "@/test/console";
 
 const TOKEN = "Rz4n-8WqEr_TyUiOpAsDfGhJkLzXcVbNm9876543210";
 
@@ -38,21 +39,6 @@ let calls: Call[];
 let resetAnswer: () => Response | Promise<Response>;
 
 const realFetch = globalThis.fetch;
-
-const LEVELS = ["log", "info", "warn", "error", "debug"] as const;
-
-/** Runs the steps with console output captured (and restored afterwards), returning what was logged. */
-async function captureConsole(steps: () => Promise<void>): Promise<string> {
-  const saved = LEVELS.map((level) => [level, console[level]] as const);
-  const logged: unknown[][] = [];
-  for (const level of LEVELS) console[level] = (...args: unknown[]) => { logged.push(args); };
-  try {
-    await steps();
-  } finally {
-    for (const [level, original] of saved) console[level] = original;
-  }
-  return JSON.stringify(logged);
-}
 
 function renderPage() {
   globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
@@ -119,6 +105,40 @@ describe("ResetPasswordPage", () => {
     expect(resetCalls()).toHaveLength(0);
   });
 
+  it("marks the password field and announces a password outside the policy", async () => {
+    renderPage();
+    await fill("corta");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("La contraseña no cumple los requisitos indicados.");
+    const password = screen.getByLabelText("Nueva contraseña");
+    expect(password).toHaveAttribute("aria-invalid", "true");
+    expect(password.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(screen.getByLabelText("Confirmar contraseña")).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("marks the confirmation field when it does not match", async () => {
+    renderPage();
+    await fill(GOOD, `${GOOD}x`);
+    const alert = await screen.findByRole("alert");
+    const confirmation = screen.getByLabelText("Confirmar contraseña");
+    expect(confirmation).toHaveAttribute("aria-invalid", "true");
+    expect(confirmation.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(screen.getByLabelText("Nueva contraseña")).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("clears the field marks once the password is accepted locally", async () => {
+    resetAnswer = () => problem(429, "Too many requests, try again later");
+    renderPage();
+    await fill(GOOD, `${GOOD}x`);
+    await screen.findByText("La confirmación no coincide con la contraseña.");
+    await userEvent.clear(screen.getByLabelText("Confirmar contraseña"));
+    await userEvent.type(screen.getByLabelText("Confirmar contraseña"), GOOD);
+    await userEvent.click(screen.getByRole("button", { name: "Cambiar contraseña" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Hiciste muchos intentos. Espera un momento e intenta de nuevo.");
+    expect(screen.getByLabelText("Confirmar contraseña")).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByLabelText("Nueva contraseña")).not.toHaveAttribute("aria-invalid");
+  });
+
   it("shows the invalid link message with a way to ask for another on 404", async () => {
     resetAnswer = () => problem(404, "The link is not valid or has expired");
     renderPage();
@@ -135,7 +155,7 @@ describe("ResetPasswordPage", () => {
     await fill(GOOD);
     expect(await screen.findByText("La contraseña no cumple la política vigente. Revisa los requisitos indicados.")).toBeInTheDocument();
     expect(screen.queryByText(LINK_INVALID)).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Nueva contraseña")).toBeInTheDocument();
+    expect(screen.getByLabelText("Nueva contraseña")).toHaveAttribute("aria-invalid", "true");
   });
 
   it("treats a malformed token (422 on the token field) like an invalid link", async () => {

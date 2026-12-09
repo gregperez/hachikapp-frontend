@@ -12,6 +12,8 @@ import { FormEvent, Suspense, useEffect, useState } from "react";
 
 const EMAIL_NOT_VERIFIED = "Confirma tu correo antes de iniciar sesión. Revisa el enlace que te enviamos.";
 const RESEND_SENT = "Si el correo es válido, te enviamos un nuevo enlace.";
+/** Shown when no new link can be requested: resend-verification only exists while signup is enabled. */
+const NOT_VERIFIED_NO_RESEND = "Tu correo aún no está verificado. Revisa tu bandeja de entrada.";
 
 function LoginForm() {
   const [email, setEmail] = useState("");
@@ -53,8 +55,12 @@ function LoginForm() {
       router.refresh();
     } catch (caught) {
       if (caught instanceof ApiError && caught.problem?.code === "EMAIL_NOT_VERIFIED") {
-        setError(EMAIL_NOT_VERIFIED);
-        setUnverifiedEmail(email);
+        if (signupEnabled) {
+          setError(EMAIL_NOT_VERIFIED);
+          setUnverifiedEmail(email);
+        } else {
+          setError(NOT_VERIFIED_NO_RESEND);
+        }
       } else {
         setError(errorMessage(caught));
       }
@@ -72,7 +78,13 @@ function LoginForm() {
       await resendVerification(unverifiedEmail);
       setResendNotice(RESEND_SENT);
     } catch (caught) {
-      setError(errorMessage(caught));
+      if (caught instanceof ApiError && caught.status === 404) {
+        // Signup (and with it resend) was turned off meanwhile: nothing to offer but the inbox.
+        setUnverifiedEmail("");
+        setError(NOT_VERIFIED_NO_RESEND);
+      } else {
+        setError(errorMessage(caught));
+      }
     } finally {
       setResending(false);
     }
@@ -119,7 +131,7 @@ function LoginForm() {
           {error && <div className="form-error" role="alert">{error}</div>}
           {unverifiedEmail && (
             <div className="login-resend">
-              <Notice message={resendNotice} />
+              <Notice message={resendNotice} role="alert" />
               <button className="button secondary" type="button" onClick={resend} disabled={resending}>
                 {resending ? <span className="spinner" /> : <MailCheck size={16} />} Reenviar correo de verificación
               </button>

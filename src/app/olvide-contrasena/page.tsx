@@ -59,7 +59,7 @@ export default function ForgotPasswordPage() {
     <section className="public-card invitation">
       <h1>Olvidé mi contraseña</h1>
       <p>Escribe el correo de tu cuenta y te enviaremos un enlace para elegir una nueva contraseña.</p>
-      <Notice message={error} kind="error" />
+      <Notice message={error} kind="error" role="alert" />
       <form className="public-form" onSubmit={submit} noValidate>
         <label htmlFor="forgot-email">Correo electrónico</label>
         <input

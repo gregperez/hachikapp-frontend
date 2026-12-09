@@ -98,7 +98,7 @@ describe("ForgotPasswordPage", () => {
     forgotAnswer = () => problem(429, "Too many requests, try again later");
     renderPage();
     await ask(EMAIL);
-    expect(await screen.findByText(RATE_LIMITED)).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(RATE_LIMITED);
     expect(screen.queryByText(NEUTRAL)).not.toBeInTheDocument();
     expect(screen.getByLabelText("Correo electrónico")).toHaveValue(EMAIL);
   });

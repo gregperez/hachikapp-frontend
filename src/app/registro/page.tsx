@@ -91,6 +91,7 @@ export default function SignupPage() {
         return;
       }
       const fromServer = serverFieldErrors(caught);
+      if (isPasswordPolicyError(caught)) fromServer.password = errorMessage(caught);
       setFieldErrors(fromServer);
       setError(Object.keys(fromServer).length > 0 ? CHECK_FIELDS : signupError(caught));
     } finally {
@@ -149,9 +150,9 @@ export default function SignupPage() {
     <section className="public-card invitation">
       <h1>Crear cuenta</h1>
       <p>Crea tu cuenta de Hachikapp. Te enviaremos un correo para confirmar tu dirección.</p>
-      <Notice message={error} kind="error" />
+      <Notice message={error} kind="error" role="alert" />
       <form className="public-form" onSubmit={submit} noValidate>
-        <fieldset className="signup-types">
+        <fieldset className="signup-types" aria-describedby={fieldErrors.accountType ? "signup-accountType-error" : undefined}>
           <legend>Tipo de cuenta</legend>
           {ACCOUNT_TYPES.map((option) => (
             <label key={option.value} className={`signup-type${accountType === option.value ? " selected" : ""}`}>
@@ -166,6 +167,7 @@ export default function SignupPage() {
             </label>
           ))}
         </fieldset>
+        {fieldError("accountType")}
 
         <label htmlFor="signup-name">Nombre</label>
         <input {...inputProps("name")} type="text" value={name} maxLength={120} autoComplete="name" onChange={(event) => setName(event.target.value)} />
@@ -218,6 +220,11 @@ function serverFieldErrors(caught: unknown): FieldErrors {
     out[field] = missing ? REQUIRED[field] : SERVER_FIELD_MESSAGES[item.code] ?? "Revisa este dato";
   }
   return out;
+}
+
+/** The server's password policy answer: a 422 whose detail names the password (the same test errorMessage uses). */
+function isPasswordPolicyError(caught: unknown): boolean {
+  return caught instanceof ApiError && caught.status === 422 && caught.problem?.code === "VALIDATION_ERROR" && /password/i.test(caught.problem.detail || "");
 }
 
 function signupError(caught: unknown): string {

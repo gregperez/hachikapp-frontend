@@ -11,6 +11,9 @@ import { FormEvent, useState } from "react";
 
 const POLICY_UNMET = "La contraseña no cumple los requisitos indicados.";
 const MISMATCH = "La confirmación no coincide con la contraseña.";
+const ERROR_ID = "reset-error";
+
+type InvalidField = "password" | "confirmation" | null;
 
 /**
  * Public page of the password reset link: the user picks a new password. Needs no session.
@@ -23,6 +26,8 @@ export default function ResetPasswordPage() {
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState("");
+  /** The field the current error is about, if any: marked aria-invalid and pointed at the message. */
+  const [invalidField, setInvalidField] = useState<InvalidField>(null);
   const [sending, setSending] = useState(false);
   const [outcome, setOutcome] = useState<"form" | "done" | "invalid">("form");
 
@@ -30,12 +35,15 @@ export default function ResetPasswordPage() {
     event.preventDefault();
     if (sending) return;
     setError("");
+    setInvalidField(null);
     if (!visiblePasswordChecks(password).valid) {
       setError(POLICY_UNMET);
+      setInvalidField("password");
       return;
     }
     if (password !== confirmation) {
       setError(MISMATCH);
+      setInvalidField("confirmation");
       return;
     }
     setSending(true);
@@ -51,6 +59,8 @@ export default function ResetPasswordPage() {
         setOutcome("invalid");
       } else {
         setError(errorMessage(caught));
+        // A 422 left here is the server's password policy.
+        if (caught instanceof ApiError && caught.status === 422) setInvalidField("password");
       }
     } finally {
       setSending(false);
@@ -82,7 +92,7 @@ export default function ResetPasswordPage() {
     <section className="public-card invitation">
       <h1>Elige una nueva contraseña</h1>
       <p>Al cambiarla cerraremos las sesiones abiertas de tu cuenta.</p>
-      <Notice message={error} kind="error" />
+      <Notice message={error} kind="error" role="alert" id={ERROR_ID} />
       <form className="public-form" onSubmit={submit} noValidate>
         <label htmlFor="reset-password">Nueva contraseña</label>
         <input
@@ -91,6 +101,7 @@ export default function ResetPasswordPage() {
           value={password}
           maxLength={128}
           autoComplete="new-password"
+          {...fieldErrorProps(invalidField === "password")}
           onChange={(event) => setPassword(event.target.value)}
         />
         <label htmlFor="reset-confirmation">Confirmar contraseña</label>
@@ -100,6 +111,7 @@ export default function ResetPasswordPage() {
           value={confirmation}
           maxLength={128}
           autoComplete="new-password"
+          {...fieldErrorProps(invalidField === "confirmation")}
           onChange={(event) => setConfirmation(event.target.value)}
         />
         <PasswordPolicy password={password} />
@@ -109,6 +121,10 @@ export default function ResetPasswordPage() {
       </form>
     </section>
   );
+}
+
+function fieldErrorProps(invalid: boolean) {
+  return invalid ? { "aria-invalid": true, "aria-describedby": ERROR_ID } : {};
 }
 
 /**
