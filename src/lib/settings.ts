@@ -17,11 +17,16 @@ export const DEFAULT_PREFERENCES: PersonalPreferences = {
 export const PREFERENCES_STORAGE_KEY = "base-console.preferences";
 
 export function emptyAppSettings(): AppSettings {
-  return { ...DEFAULT_PUBLIC_SETTINGS, version: 1 };
+  return { ...DEFAULT_PUBLIC_SETTINGS, version: 1, signupEnabled: false };
 }
 
-export function settingsEqual(a: Pick<AppSettings, "displayName" | "logoUrl" | "defaultLocale">, b: Pick<AppSettings, "displayName" | "logoUrl" | "defaultLocale">): boolean {
-  return a.displayName === b.displayName && a.logoUrl === b.logoUrl && a.defaultLocale === b.defaultLocale;
+type EditableSettings = Pick<AppSettings, "displayName" | "logoUrl" | "defaultLocale" | "signupEnabled">;
+
+export function settingsEqual(a: EditableSettings, b: EditableSettings): boolean {
+  return a.displayName === b.displayName
+    && a.logoUrl === b.logoUrl
+    && a.defaultLocale === b.defaultLocale
+    && a.signupEnabled === b.signupEnabled;
 }
 
 export function isAllowedLocale(locale: string): boolean {

@@ -94,6 +94,7 @@ export default function GeneralSettingsPage() {
           displayName: draft.displayName.trim(),
           logoUrl: draft.logoUrl.trim(),
           defaultLocale: draft.defaultLocale,
+          signupEnabled: draft.signupEnabled,
         }),
       });
       const saved = dataOf(envelope);
@@ -174,6 +175,22 @@ export default function GeneralSettingsPage() {
                 </select>
                 {fieldErrors.defaultLocale && <span className="field-error">{fieldErrors.defaultLocale}</span>}
               </label>
+              <div className="checkbox-list">
+                <label className="checkbox-card">
+                  <input
+                    type="checkbox"
+                    checked={draft.signupEnabled}
+                    onChange={(event) => setDraft({ ...draft, signupEnabled: event.target.checked })}
+                    disabled={!canUpdate}
+                    aria-labelledby="signup-enabled-label"
+                    aria-describedby="signup-enabled-note"
+                  />
+                  <span>
+                    <strong id="signup-enabled-label">Permitir que cualquiera cree su cuenta</strong>
+                    <small id="signup-enabled-note">Sin un dominio verificado en Resend, solo recibe correos el dueño de la cuenta de Resend.</small>
+                  </span>
+                </label>
+              </div>
               {Object.entries(fieldErrors).filter(([field]) => !["displayName", "logoUrl", "defaultLocale"].includes(field)).map(([field, message]) => (
                 <p key={field} className="field-error">{field}: {message}</p>
               ))}
